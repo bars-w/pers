@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>BEAST benchmark</title><style>body{background:#16172d;color:white;font:16px monospace;margin:0}#arena{position:relative;width:390px;height:650px;background:url(art/gate.webp) center/cover}#arena canvas{position:absolute;inset:0;width:100%;height:100%}pre{position:absolute;top:0;left:405px;white-space:pre-wrap;max-width:780px}</style>
+<div id="arena"></div><pre id="result">Preparing...</pre>
+<script type="module">
+import {Stage} from './arena.mjs';import {ROSTER} from './data.mjs';
+let stage=new Stage(document.querySelector('#arena'),{quality:'balanced'}),units=Array.from({length:8},(_,i)=>({id:'u'+i,b:ROSTER[i],side:i>>2,slot:i%4,hp:100,stun:0,shield:0,burn:0}));stage.showBattle(units,'#2fc7db');stage.setActive('u0',['u4','u5','u6','u7']);
+let orig=stage.frame.bind(stage),times=[],intervals=[],last=0,frames=0,phase='idle',results={backend:stage.backend,viewport:[390,650],dpr:devicePixelRatio};
+stage.frame=(now,t)=>{let a=performance.now();orig(now,t);let b=performance.now();if(frames++>8){times.push(b-a);if(last)intervals.push(now-last)}last=now};
+function report(){let avg=x=>x.reduce((a,b)=>a+b,0)/x.length,sort=times.slice().sort((a,b)=>a-b);return {frames:times.length,cpuMs:avg(times).toFixed(2),p95:sort[Math.floor(sort.length*.95)]?.toFixed(2),fps:(1000/avg(intervals)).toFixed(1),drawCalls:stage.renderer.info?.render.calls??null,triangles:stage.renderer.info?.render.triangles??null,diagnostic:stage.diagnostics?.()??null}}
+setTimeout(()=>{results.idle=report();times=[];intervals=[];last=0;frames=9;phase='combat';let n=0;let cast=()=>{let u=units[n++%4];stage.act(u.id,'u4',u.b.skills[3],3,1)};cast();let timer=setInterval(cast,1680);setTimeout(()=>{clearInterval(timer);results.combat=report();stage.pause=true;document.querySelector('#result').textContent=JSON.stringify(results,null,2)},5200)},5200)
+</script>

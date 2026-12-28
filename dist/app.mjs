@@ -1,0 +1,288 @@
+import * as S from './sakura.mjs';
+import * as X from './systems.mjs';
+import * as V from './systems-ui.mjs';
+import * as M from './meta.mjs';
+import * as UI from './meta-ui.mjs';
+import {ROSTER,ELEMENTS,RARITIES,ROLES,ARENAS,QUESTS,getBeast} from './data.mjs';
+import {load,save,defaults,dateKey,playerLevel,power,levelCost,skillCost,pay,reward,track,upgrade,upgradeSkill,grantBeast,chest,daily,quest,seasonReward,claimPass,settle,purchasePremium,ascend,WEEKLY,weeklyState,claimWeekly,ACHIEVEMENTS,claimAchievement,offers,buyOffer,league,PlatformAdapter} from './meta.mjs';
+import {Stage,portrait,cachedPortrait} from './arena.mjs';
+import {createBattle,current,getUnit,validSkills,eligible,decide,action,advance} from './battle.mjs';
+let fast=false,s=load(),screen='home',stage=null,stageHost=null,battle=null,selected=null,busy=false,auto=false,sequence=0,renderPage=0,filter='all',element='all',passPage=0,modalType='',battleDone=false;
+let detailStage=null,progressTab='road',progressPage=0,eventPage=0,forgePage=0,shopTab='featured',questsTab='daily',detailTab='level',detailId=null;
+let keeperSelected=s.extra.activeKeeper,sanctuaryTab='base',eventPassPage=0,fundPage=0,choicePage=0;
+let bridge=new PlatformAdapter(window.BeastBreakPlatform||null);
+const formatter=new Intl.NumberFormat('ru-RU');
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)],fmt=n=>formatter.format(n),level=id=>s.owned[id]?.level||0;
+const icons={gold:'●',gems:'◆',essence:'✦',xp:'⬟'},formatCost=c=>Object.entries(c).map(([k,v])=>'<span style="color:'+({gold:'#ffcf74',gems:'#9decff',essence:'#d7b0ff',xp:'#81f1d8'}[k])+'">'+icons[k]+' '+fmt(v)+'</span>').join(' · ');
+const oldRewardHTML=r=>'<div class="reward-list">'+Object.entries(r).map(([k,v])=>'<span class="reward '+k+'">'+icons[k]+' '+fmt(v)+(k==='xp'?' XP':'')+'</span>').join('')+'</div>';
+const rewardHTML=r=>UI.currencies(r);
+const fill=(a,b)=>'<div class="progress"><i style="width:'+Math.min(100,Math.max(0,a/b*100))+'%"></i></div>';
+const iconRow=b=>'<span class="element-icon" style="--c:'+b.e.color+'">'+b.e.icon+'</span>';
+const image=(b,cls='')=>'<img class="beast-img '+cls+'" data-portrait="'+b.id+'" alt="'+b.name+'" decoding="async" />';
+const title=(label,headline,sub,right='')=>'<div class="screen-title"><div><div class="eyebrow">'+label+'</div><h1>'+headline+'</h1><p>'+sub+'</p></div>'+right+'</div>';
+const teamPower=()=>s.team.reduce((a,id)=>a+power(s,id),0);
+const bInfo=b=>RARITIES[b.rarity];
+function hydrate(root=document){
+ for(let el of root.querySelectorAll('img[data-portrait]:not([src])'))el.src=cachedPortrait(el.dataset.portrait);
+}
+function saveNow(){M.syncCalendar(s);try{save(s)}catch(e){toast('Не удалось сохранить прогресс','error')}wallet();}
+function wallet(){M.syncCalendar(s);['gold','gems','essence'].forEach(k=>$('#'+k).textContent=fmt(s[k]));$('#profileLevel').textContent='Ур. '+playerLevel(s);$('.top-center').textContent=screen==='home'?'':({keeper:'Хранители',trial:'Испытания',progress:'Путь',events:'События',quests:'Задания',fund:'Фонд развития',offers:'Акции',pass:'Боевой пропуск',eventpass:'Пропуск события',collection:'Коллекция',team:'Отряд',shop:'Магазин',vault:'Сундуки',sanctuary:'Святилище',forge:'Кузница',choice:'Контракты'})[screen]||'';}
+function toast(message,error=''){const e=document.createElement('div');e.className='toast '+error;e.textContent=message;$('#toastRoot').append(e);setTimeout(()=>e.remove(),3400);}
+let audioCtx;
+function sound(type='tap'){
+ if(!s.settings.sound)return;try{audioCtx||=new (window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume();let oscillator=audioCtx.createOscillator(),gain=audioCtx.createGain(),now=audioCtx.currentTime;oscillator.type=type==='hit'?'triangle':'sine';let f=type==='hit'?180:type==='win'?680:type==='reward'?880:390;oscillator.frequency.setValueAtTime(f,now);oscillator.frequency.exponentialRampToValueAtTime(type==='hit'?55:f*1.6,now+.12);gain.gain.setValueAtTime(.055,now);gain.gain.exponentialRampToValueAtTime(.001,now+.19);oscillator.connect(gain);gain.connect(audioCtx.destination);oscillator.start(now);oscillator.stop(now+.2);oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};}catch{}
+}
+const card=(b,a,x)=>S.rosterCard(s,b,a,x);
+function setStage(host,mode,data,accent){if(!host)return;try{if(!stage||stageHost!==host){if(stage)stage.dispose();stage=new Stage(host,{quality:s.settings.quality,monitor:!!s.settings.monitor});stageHost=host;}stage.pause=false;if(mode==='single')stage.showSingle(data);else stage.showBattle(data,accent);}catch(e){console.error('3D stage',e);stage?.dispose();stage=null;stageHost=null;host.classList.add('no-webgl');host.innerHTML='<div class="home-screen-error">WebGL недоступен. Используйте браузер с аппаратным ускорением.</div>';}}
+function openScreen(name,force=false){if(screen==='battle'&&!force){modal('Покинуть бой?','<p>Текущий бой будет завершён поражением. Прогресс сохранится.</p><div class="stack"><button class="btn warn full" data-act="retreat" data-navto="'+name+'">Покинуть арену</button><button class="btn full" data-act="close">Продолжить бой</button></div>',true);return;}if(stage){stage.dispose();stage=null;stageHost=null;}screen=name;$('#app').dataset.page=name;document.getElementById(name).scrollTop=0;$$('.screen').forEach(e=>e.classList.toggle('active',e.id===name));$$('.nav[data-nav]').forEach(e=>e.classList.toggle('active',(e.dataset.nav===name||e.dataset.nav==='progress'&&['pass','quests'].includes(name)||e.dataset.nav==='collection'&&['team','keeper','forge','choice'].includes(name)||e.dataset.nav==='shop'&&['fund','offers'].includes(name)||e.dataset.nav==='events'&&['trial','eventpass'].includes(name))));if(name==='home')renderHome();if(name==='collection')renderCollection();if(name==='team')renderTeam();if(name==='pass')renderPass();if(name==='quests')renderQuests();if(name==='shop')renderShop();if(name==='progress')renderProgress();if(name==='events')renderEvents();if(name==='vault')renderVault();if(name==='forge')renderForge();renderV3(name);document.getElementById('app').classList.toggle('in-battle',name==='battle');wallet();hydrate();}
+function renderHome(){M.syncCalendar(s);$('#home').innerHTML=S.home(s);}
+function renderV3(name){let host=document.getElementById(name),markup='';switch(name){case 'keeper':markup=V.keeperView(s,keeperSelected);break;case 'sanctuary':markup=V.sanctuaryView(s,sanctuaryTab);break;case 'trial':markup=V.trialView(s);break;case 'eventpass':markup=V.eventPassView(s,eventPassPage,bridge);break;case 'fund':markup=V.fundView(s,fundPage);break;case 'offers':markup=V.offerView(s);break;case 'choice':markup=V.choiceInventory(s);break;}if(host&&markup){host.innerHTML=markup;hydrate(host);}}
+function renderCollection(){
+ let pageSize=innerHeight<540&&innerWidth>innerHeight?6:innerWidth>760?(innerHeight<680?6:12):(innerHeight<765?8:12);
+ let view=S.collection(s,filter,element,renderPage,pageSize);renderPage=view.page;
+ $('#collection').innerHTML=view.html;$('#collection').dataset.size=pageSize;
+}
+let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(screen==='collection')renderCollection()},120)});
+function renderTeam(){let total=teamPower(),roles=[...new Set(s.team.map(id=>getBeast(id).role))];$('#team').innerHTML=title('Состав','Боевой отряд','Выбери четырёх зверьков для сражений 4 × 4','<span class="big-num">'+fmt(total)+'<small> СИЛА</small></span>')+'<div class="team-grid">'+s.team.map((id,i)=>'<div class="team-slot"><span class="slot-index">'+(i+1)+'</span>'+card(getBeast(id),'detail')+'<button class="btn full small" style="margin-top:8px" data-act="swap" data-slot="'+i+'">Заменить</button></div>').join('')+'</div><div class="team-bottom"><div class="panel"><div class="summary-label">Баланс состава</div><div class="row between"><h3>'+roles.length+'/4 ролей</h3><span class="pill">Тактика</span></div><p class="muted" style="margin-top:10px;font-size:12px">Защитник принимает урон, поддержка лечит, контроль нарушает темп соперника, штурмовик наносит высокий урон.</p></div><div class="panel"><div class="summary-label">Стихии отряда</div><div class="row" style="margin:10px 0">'+s.team.map(id=>iconRow(getBeast(id))).join('')+'</div><span class="muted" style="font-size:12px">Атакуй слабость противника, чтобы быстрее зарядить Дикий разлом.</span></div></div><button class="btn primary full" style="margin-top:16px" data-act="battle" data-mode="campaign">⚔ В бой</button>';hydrate($('#team'));}
+function modal(head,body,narrow=false){if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='<div class="modal-shade" data-act="shade"><section class="modal '+(narrow?'narrow':'')+'" role="dialog" aria-modal="true" aria-label="'+head+'"><button class="close" data-act="close" aria-label="Закрыть">×</button><h2>'+head+'</h2>'+body+'</section></div>';hydrate($('#modalRoot'));}
+function closeModal(){if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='';modalType='';}
+function showDetail(id,tab=null){const b=getBeast(id);if(!b)return;if(detailId!==id){detailTab='level';detailId=id;}if(tab)detailTab=tab;modalType='detail';modal(b.name,UI.beastDetail(s,b,detailTab));
+ try{let host=$('#detailCanvas');if(host){if(detailTab==='talents')host.closest('.modal').classList.add('chart-open');host.closest('.modal').classList.add('examine');host.closest('.mx-detail-hero').insertAdjacentHTML('beforeend',S.previewBar(b,s));host.replaceChildren();detailStage=new Stage(host,{quality:s.settings.quality,monitor:!!s.settings.monitor});detailStage.showSingle(b);}}catch(err){console.error(err);detailStage?.dispose();detailStage=null;if($('#detailCanvas')){$('#detailCanvas').innerHTML=image(b);hydrate($('#detailCanvas'));}}
+}
+function canPay(c){return Object.entries(c).every(([k,v])=>s[k]>=v);}
+function swapModal(slot,preferred=null){modalType='swap';const list=ROSTER.filter(b=>s.owned[b.id]&&!s.team.includes(b.id)&&!s.extra.expeditions.some(e=>e.beast===b.id));if(preferred!=null){modal('Выбери позицию','<p>Кого заменить зверьком '+getBeast(preferred).name+'?</p><div class="collection-grid">'+s.team.map((id,i)=>card(getBeast(id),'equipSlot','data-slot="'+i+'" data-new="'+preferred+'"')).join('')+'</div>');return;}modal('Замена · позиция '+(slot+1),'<p>Выбери зверька из своей коллекции.</p><div class="collection-grid">'+list.map(b=>card(b,'chooseSwap','data-slot="'+slot+'"')).join('')+'</div>'+(list.length?'':'<p>Все доступные зверьки уже в отряде.</p>'));}
+function renderProgress(){$('#progress').innerHTML=UI.progressView(s,progressTab,progressPage);hydrate($('#progress'));}
+function renderPass(){$('#pass').innerHTML=UI.passView(s,passPage);hydrate($('#pass'));}
+function renderQuests(){$('#quests').innerHTML=UI.questsView(s,questsTab);hydrate($('#quests'));}
+function renderEvents(){$('#events').innerHTML=V.shortcuts(s)+UI.eventsView(s,eventPage);hydrate($('#events'));}
+function renderVault(){$('#vault').innerHTML=UI.vaultView(s);}
+function renderForge(){$('#forge').innerHTML=UI.forgeView(s,forgePage);hydrate($('#forge'));}
+function renderShop(){$('#shop').innerHTML='<div class="v3-store-nav"><button data-nav="offers" class="v3-special">Акции</button><button data-nav="fund">Фонд</button><button data-nav="choice">Контракты'+(s.extra.choice.length?' ('+s.extra.choice.length+')':'')+'</button><button data-meta="wallet">Кошелёк</button></div>'+UI.marketView(s,shopTab,bridge);hydrate($('#shop'));}
+function chestModal(res){sound('reward');modalType='chest';modal('Капсула открыта!','<div class="chest-reveal" style="--rarity-glow:'+bInfo(res.b).color+'"><div class="eyebrow" style="color:'+bInfo(res.b).color+'">'+bInfo(res.b).name+'</div>'+image(res.b)+'<h3>'+res.b.name+'</h3><p>'+(res.fresh?'Новый зверёк в коллекции!':'Дубликат: карточки, +10 осколков и +3 эссенции')+'</p><div style="display:flex;justify-content:center">'+rewardHTML(res.r)+'</div></div><button class="btn primary full" data-act="close">Забрать</button>',true);}
+function settings(){let quality=s.settings.quality||'auto';modal('Настройки','<div class="stack"><div class="panel graphics-settings"><h3>Графика</h3><div class="quality-picks">'+[['auto','Авто'],['low','Экономия'],['balanced','Баланс'],['high','Высокое']].map(([key,name])=>'<button class="btn small '+(quality===key?'primary':'')+'" data-act="graphics" data-quality="'+key+'">'+name+'</button>').join('')+'</div><p>Авто адаптирует разрешение к частоте кадров. На устройствах без WebGL2 используется лёгкий анимированный режим.</p><div class="row between"><b>Показывать FPS и нагрузку</b><button class="btn small '+(s.settings.monitor?'primary':'')+'" data-act="monitor">'+(s.settings.monitor?'Вкл':'Выкл')+'</button></div></div><div class="panel row between"><div><b>Звуковые эффекты</b><p>Звуки ударов и интерфейса</p></div><button class="btn small '+(s.settings.sound?'primary':'')+'" data-act="sound">'+(s.settings.sound?'Вкл':'Выкл')+'</button></div><div class="panel"><b>Локальные данные</b><p>Игра сохраняется в браузере. Экспортируй резервную копию для переноса.</p><div class="row"><button class="btn small" data-act="export">Экспорт</button><button class="btn small" data-act="import">Импорт</button></div><input id="importInput" type="file" accept=".json,application/json" hidden></div><div class="panel"><b>Сброс прогресса</b><p>Безвозвратно удалить сохранение на этом устройстве.</p><button class="btn small" data-act="resetConfirm">Сбросить</button></div></div>',true)}
+function profile(){modal('Дрессировщик','<div class="stack"><div class="panel"><div class="row between"><h3>Уровень '+playerLevel(s)+'</h3><span class="pill">'+(s.xp%240)+' / 240 XP</span></div><div style="margin-top:10px">'+fill(s.xp%240,240)+'</div></div><div class="stats-grid"><div class="stat"><small>Трофеи</small><b>'+s.trophies+'</b></div><div class="stat"><small>Победы</small><b>'+s.wins+'</b></div><div class="stat"><small>Бои</small><b>'+s.battles+'</b></div></div><div class="panel"><div class="row between"><b>'+league(s).name+' лига</b><span class="pill">♜ '+s.trophies+'</span></div><div style="margin-top:10px">'+fill(s.trophies-league(s).min,(league(s).next||league(s).min+1)-league(s).min)+'</div></div><h3>Последние бои</h3>'+(s.history.map(h=>'<div class="result-stat"><span>'+(h.won?'✓ Победа':'Поражение')+' · '+(h.mode==='arena'?'Арена':'Кампания')+'</span><span>'+h.round+' раундов</span></div>').join('')||'<p>Ты ещё не сражался.</p>')+'<button class="btn full" data-meta="wallet">Кошелёк и карточки</button><button class="btn full" data-act="settings">Настройки</button></div>',true)}
+function refresh(){saveNow();switch(screen){case 'home':renderHome();break;case 'collection':renderCollection();break;case 'team':renderTeam();break;case 'pass':renderPass();break;case 'quests':renderQuests();break;case 'shop':renderShop();break;case 'progress':renderProgress();break;case 'events':renderEvents();break;case 'vault':renderVault();break;case 'forge':renderForge();break;default:renderV3(screen);}}
+function startBattle(mode){
+ if(mode==='event'&&!M.eventEntry(s)){toast('Нет билетов события','error');return;}if(mode==='trial'&&!X.trialEntry(s)){toast('Нет попыток или маршрут завершён','error');return;}if(mode==='event'||mode==='trial')saveNow();
+ closeModal();sequence++;battleDone=false;busy=false;selected=0;auto=false;$('#battleStage').classList.remove('acting','ultimate');battle=createBattle(s,mode);openScreen('battle',true);let a=ARENAS[(s.stage-1)%ARENAS.length];
+ setStage($('#battleCanvas'),'battle',battle.units,a[3]);buildLabels();renderBattle();scheduleTurn();
+}
+function buildLabels(){
+ $('#battleLabels').innerHTML=battle.units.map(u=>'<button class="battle-label '+(u.side?'enemy':'')+(u.slot<2?' front':'')+'" id="label-'+u.id+'" data-act="target" data-id="'+u.id+'"></button>').join('');
+ if(stage){stage.attachLabels(battle.units.map(u=>({id:u.id,el:$('#label-'+u.id)})));stage.onPick=chooseTarget;}
+ else battle.units.forEach((u,i)=>{let e=$('#label-'+u.id);e.style.left=((i%4)*19+(u.side?25:6))+'%';e.style.top=(u.side?35:70)+'%'});
+}
+function labelUpdate(u){
+ let el=$('#label-'+u.id);if(!el)return;let a=current(battle),skill=a&&selected!==null?selected==='burst'?{type:'aoe'}:selected==='guard'?{type:'guard'}:a.b.skills[selected]:null;let targets=skill&&a.side===0&&!busy?eligible(battle,a,skill):[];
+ el.classList.toggle('active',u.id===battle.turn);el.classList.toggle('target',targets.includes(u));let markup='<div class="name"><span style="color:'+u.b.e.color+'">'+u.b.e.icon+' '+u.b.name+'</span><span>'+u.level+'</span></div><div class="health"><i style="width:'+u.hp/u.max*100+'%"></i></div><div class="energy"><i style="width:'+u.energy+'%"></i></div><div class="status">'+(u.shield?'▣ '+u.shield+' ':'')+(u.stun?'ϟ СТАН ':'')+(u.break?'◇ '+u.break+'/2 ':'')+(u.burn?'✹ '+u.burn:'')+(u.haste?' ✣':'')+(!u.shield&&!u.stun&&!u.break&&!u.burn&&!u.haste?u.hp+' / '+u.max:'')+'</div>';if(el.dataset.markup!==markup){el.innerHTML=markup;el.dataset.markup=markup;}
+}
+function renderBattle(){
+ if(!battle)return;const u=current(battle);let q=[battle.turn,...battle.queue].filter(Boolean).map(id=>getUnit(battle,id)).filter(x=>x.hp>0);
+ let a=ARENAS[(s.stage-1)%ARENAS.length];
+ $('#battleTop').innerHTML='<div class="battle-top-side"><button class="btn icon small" data-nav="home">‹</button><div><strong>'+a[0]+'</strong><small>'+(battle.mode==='arena'?'АРЕНА · БОТ':battle.mode==='event'?'СОБЫТИЕ · '+battle.event?.name:battle.mode==='trial'?'ИСПЫТАНИЕ · '+battle.trial?.name:'КАМПАНИЯ · 4×4')+'</small></div></div><div class="turn-queue">'+q.slice(0,8).map((v,i)=>'<div title="'+v.b.name+'" class="turn-tile '+(v.side?'enemy':'')+(i===0?' current':'')+'">'+image(v.b)+'</div>').join('')+'</div><div class="round-label"><small class="muted">РАУНД</small><br><b>'+battle.round+'</b></div><div class="battle-top-side"><button class="btn small fast" data-act="speed">×'+(fast?'2':'1')+'</button><button class="btn small auto '+(auto?'active':'')+'" data-act="auto">'+(auto?'Авто ✓':'Авто')+'</button></div>';
+ battle.units.forEach(labelUpdate);
+ if(!u||battle.result!==null){$('#battleControls').innerHTML='<div class="battle-loading">Сражение завершено</div>';if(stage)stage.setActive(null,[]);hydrate($('#battleTop'));return;}
+ let isPlayer=u.side===0;
+ $('#battleControls').innerHTML=S.controls(s,u,selected,busy,battle.gauge[0]);
+ let sk=isPlayer?selected==='burst'?{type:'aoe'}:u.b.skills[selected]:null;
+ if(stage)stage.setActive(u.id,isPlayer&&!busy&&sk?eligible(battle,u,sk).map(x=>x.id):[]);
+ let notice=busy?'<span class="accent">'+u.b.name+'</span> · '+(battle.messages.at(-1)?.split(' · ')[1]||'Действие'):isPlayer?'<span class="accent">'+(selected==='burst'?'Разлом':sk?.name||'Твой ход')+'</span> · '+(sk?.type?.includes('heal')?'Выбери союзника':'Выбери цель'):'<span style="color:#ffb29f">Ход противника</span>';
+ $('#battleNotice').innerHTML='<div class="battle-notice">'+notice+'</div>';hydrate($('#battleTop'));hydrate($('#battleControls'));
+}
+function floatEvent(ev,offset=0){let el=$('#label-'+ev.id);if(!el)return;let n=document.createElement('span');n.className='damage-float '+ev.kind;n.style.left=el.style.left;n.style.top='calc('+el.style.top+' + '+offset*22+'px)';n.textContent=ev.kind==='damage'?(ev.weak?'⚡ ':'')+'−'+ev.n+(ev.crit?'!':''):ev.kind==='heal'?'+'+ev.n:ev.kind==='shield'?'▣ +'+ev.n:ev.kind==='break'?'РАЗЛОМ':ev.kind==='stun'?'СТАН':ev.kind==='burn'?'ПОДЖОГ':ev.kind==='cleanse'?'ОЧИЩЕНИЕ':'';$('#battleStage').append(n);setTimeout(()=>n.remove(),1000);}
+function chooseSkill(index){let u=current(battle);if(!u||busy||u.side!==0)return;if(index==='guard'){perform('guard',u.id);return;}if(index==='burst'){if(battle.gauge[0]<100)return;selected='burst';renderBattle();return;}index=Number(index);if(!validSkills(u).some(s=>s.index===index))return;selected=index;renderBattle();}
+function chooseTarget(id){
+ let u=current(battle);if(!u||u.side!==0||busy)return;
+ let sk=selected==='burst'?{type:'aoe'}:u.b.skills[selected];if(!sk)return;
+ let target=getUnit(battle,id);if(!eligible(battle,u,sk).includes(target)){toast('Эта цель недоступна','error');return;}
+ perform(selected,id);
+}
+function scheduleTurn(){
+ if(!battle||battleDone||screen!=='battle')return;if(battle.result!==null){finishBattle();return;}let u=current(battle);if(!u)return;
+ if(u.side===1||auto){let seq=sequence;setTimeout(()=>{if(seq!==sequence||battleDone||busy||screen!=='battle'||(u.side===0&&!auto))return;let d=decide(battle);if(d)perform(d.skill.index,d.target.id)},(auto?170:350)/(fast?2:1));}
+}
+function perform(index,id){
+ if(!battle||busy||battleDone||screen!=='battle')return;let u=current(battle),target=getUnit(battle,id);if(!u||!target)return;
+ let skill=index==='guard'?{name:'Защита',cost:0,type:'guard'}:index==='burst'?{name:'Дикий разлом',cost:0,type:'aoe'}:u.b.skills[index];if(!skill)return;
+ if(index!=='guard'&&(!eligible(battle,u,skill).includes(target)||u.energy<skill.cost||u.level<(skill.unlock||1)))return;
+ busy=true;let seq=sequence;renderBattle();const arena=$('#battleStage');arena.style.setProperty('--impact',u.b.e.color);arena.classList.remove('acting','ultimate');void arena.offsetWidth;arena.classList.add('acting');if(index==='burst'||skill.cost>=72)arena.classList.add('ultimate');$('#battleNotice').innerHTML='<div class="battle-notice"><span class="accent">'+u.b.name+'</span> · '+skill.name+'</div>';sound(index==='guard'?'tap':'hit');let speed=fast?2:1,ms=stage?.act(u.id,target.id,skill,index,speed)||850/speed;
+ if(index===3||index==='burst'){
+   let banner=document.createElement('div');banner.className='finish-cut';banner.innerHTML=image(u.b)+'<strong>'+skill.name+'</strong>';arena.append(banner);hydrate(banner);banner.style.animationDuration=ms*.49+'ms';setTimeout(()=>banner.remove(),ms*.5);
+ }
+ setTimeout(()=>{
+  if(seq!==sequence||screen!=='battle')return;let res=action(battle,index,id);if(!res){busy=false;renderBattle();scheduleTurn();return;}
+  const floatRows={};res.events.forEach(ev=>{let offset=floatRows[ev.id]||0;floatEvent(ev,offset);floatRows[ev.id]=offset+1;if(stage)stage.burst(ev.id,ev.kind==='heal'?'#86f4a6':ev.kind==='shield'?'#9cdbff':u.b.e.color,ev.kind);});
+  battle.units.forEach(labelUpdate);sound('hit');
+  setTimeout(()=>{if(seq!==sequence||screen!=='battle')return;advance(battle);if(battle.keeperTrigger){battle.keeperTrigger=false;let k=X.KEEPERS.find(g=>g.id===battle.keeper);battle.units.filter(u=>u.side===0&&u.hp>0).forEach(u=>stage?.burst(u.id,k.color,'buff'));toast(k.name+' · '+k.skill);sound('reward');}$('#battleStage').classList.remove('acting','ultimate');busy=false;selected=0;renderBattle();scheduleTurn();},ms*.55);
+ },ms*.47);
+}
+function finishBattle(){
+ if(battleDone||!battle)return;battleDone=true;busy=true;const won=battle.result===true,mode=battle.mode,r=settle(s,won,mode,battle.round);saveNow();sound(won?'win':'hit');let heading=won?'ПОБЕДА!':'ПОРАЖЕНИЕ';if(stage&&won){stage.models.filter(m=>m.u.side===0&&m.u.hp>0).forEach(m=>{m.pose='victory';m.start=performance.now();m.duration=1650})}
+ let text='<div class="result-pane" style="text-align:center;margin:15px 0">'+S.icon(won?4:5)+'<div class="result-win '+(!won?'result-lose':'')+'">'+heading+'</div><p>'+(won?'Твой отряд завоевал арену.':'Улучши отряд и попробуй снова.')+'</p><div style="display:flex;justify-content:center;margin:16px 0">'+rewardHTML(r)+'</div></div><div class="stack"><div class="result-stat"><span>Раунды</span><b>'+battle.round+'</b></div><div class="result-stat"><span>'+(mode==='event'?'Очки события':'Трофеи')+'</span><b>'+(mode==='arena'?(won?38:-12):mode==='event'?(won?35:10):0)+'</b></div><button class="btn primary full" data-act="battle" data-mode="'+mode+'">Следующий бой</button><button class="btn full" data-act="backHome">В город</button></div>';
+ const seq=sequence;setTimeout(()=>{if(seq===sequence&&screen==='battle')modal(won?'Награды получены':'Результат боя',text,true)},won?(fast?535:882):345);
+}
+function retreat(nav){if(battle&&!battleDone)settle(s,false,battle.mode,battle.round);battleDone=true;sequence++;battle=null;closeModal();saveNow();openScreen(nav||'home',true);}
+function importSave(file){if(!file)return;file.text().then(text=>{try{let x=JSON.parse(text);let valid=[1,2,3].includes(x.version)&&Array.isArray(x.team)&&x.team.length===4&&new Set(x.team).size===4&&x.team.every(id=>getBeast(id)&&x.owned?.[id])&&['gold','gems','essence','xp','trophies','wins','battles','stage'].every(k=>Number.isSafeInteger(x[k])&&x[k]>=0)&&Object.entries(x.owned).every(([id,o])=>getBeast(id)&&o.level>=1&&o.level<=15&&Array.isArray(o.ranks)&&o.ranks.length===4&&o.ranks.every(r=>Number.isInteger(r)&&r>=1&&r<=5))&&x.daily?.counters&&x.season&&Array.isArray(x.receipts);if(!valid)throw Error('Некорректный файл');s=M.normalizeState(x);saveNow();closeModal();openScreen('home',true);toast('Сохранение восстановлено');}catch(e){toast('Некорректный файл сохранения','error')}})}
+document.addEventListener('change',e=>{if(e.target.id==='elementFilter'){element=e.target.value;renderPage=0;renderCollection()}else if(e.target.id==='importInput')importSave(e.target.files[0]);});
+async function handleMeta(el){
+ if(el.disabled)return;let a=el.dataset.meta,id=el.dataset.id,num=Number(id),slot=Number(el.dataset.slot),tier=Number(el.dataset.tier),delta=Number(el.dataset.delta)||0,ok=false;
+ function done(message='Готово'){refresh();toast(message);sound('reward');}
+ function fail(text='Недостаточно ресурсов или награда недоступна'){toast(text,'error');}
+ switch(a){
+  case 'wallet':modal('Кошелёк и карточки',UI.walletView(s));break;
+  case 'ledger':modal('Журнал операций',UI.ledgerView(s));break;
+  case 'progressTab':if(id==='pass'||id==='quests'){closeModal();openScreen(id);}else{progressTab=id;progressPage=0;closeModal();openScreen('progress');}break;
+  case 'progressPage':progressPage=Math.max(0,progressPage+delta);renderProgress();break;
+  case 'questsTab':questsTab=id;renderQuests();break;
+  case 'shopTab':shopTab=id;renderShop();$('#shop').scrollTop=0;break;
+  case 'shopJump':shopTab=id;closeModal();openScreen('shop');break;
+  case 'passPage2':passPage=Math.max(0,Math.min(7,passPage+delta));renderPass();break;
+  case 'eventPage':eventPage=Math.max(0,Math.min(1,eventPage+delta));renderEvents();break;
+  case 'forgePage':forgePage=Math.max(0,forgePage+delta);renderForge();break;
+  case 'beastTab':showDetail(detailId,id);break;
+  case 'beastLevel':if(M.upgrade(s,num)){done('Уровень зверька повышен');showDetail(num,'level');}else fail();break;
+  case 'ascend2':if(M.ascend(s,num)){done('Получена новая звезда');showDetail(num,'level');}else fail();break;
+  case 'skillRank':if(M.upgradeSkill(s,num,Number(el.dataset.skill))){done('Навык улучшен');showDetail(num,'skills');}else fail();break;
+  case 'talent':if(M.selectTalent(s,num,tier,Number(el.dataset.choice))){done('Талант освоен');showDetail(num,'talents');}else fail();break;
+  case 'talentReset':if(M.resetTalent(s,num,tier)){done('Талант сброшен');showDetail(num,'talents');}else fail();break;
+  case 'socket':if(M.unlockSocket(s,num,slot)){done('Гнездо открыто');showDetail(num,'runes');}else fail();break;
+  case 'runePicker':modal('Выбрать сигил',UI.runePicker(s,num,slot));hydrate($('#modalRoot'));break;
+  case 'equipRune':if(M.equipRune(s,num,slot,el.dataset.rune)){done('Сигил экипирован');showDetail(num,'runes');}else fail();break;
+  case 'unequip':if(M.unequipRune(s,num,slot)){done('Сигил снят');showDetail(num,'runes');}else fail();break;
+  case 'craft':{let r=M.craftRune(s,el.dataset.kind,$('#runeStat')?.value&&el.dataset.kind==='focused'?$('#runeStat').value:null);if(r){done('Сигил выкован');modal('Новый сигил','<div class="mx-loot-preview" style="--rare:'+RARITIES[r.rarity].color+'"><div class="mx-rune-icon">'+M.RUNE_STATS[r.stat].icon+'</div><h3>'+UI.runeText(r)+'</h3><p>'+RARITIES[r.rarity].name+' · Уровень '+r.level+'</p></div><button class="btn full primary" data-act="close">В инвентарь</button>',true);}else fail();break;}
+  case 'runeUpgrade':if(M.upgradeRune(s,id))done('Сигил усилен');else fail();break;
+  case 'runeSalvage':modal('Разобрать сигил?','<p>Сигил будет уничтожен, часть пыли возвращена.</p><div class="stack"><button class="btn warn full" data-meta="salvageConfirm" data-id="'+id+'">Разобрать</button><button class="btn full" data-act="close">Отмена</button></div>',true);break;
+  case 'salvageConfirm':if(M.salvageRune(s,id)){closeModal();done('Сигил разобран');}else fail();break;
+  case 'roadClaim':if(M.claimRoad(s,num))done('Награда дороги получена');else fail();break;
+  case 'accountClaim':if(M.claimAccount(s,num))done('Награда уровня получена');else fail();break;
+  case 'claimRoadAll':{let n=0;if(id==='road')M.ROAD.forEach(x=>{if(M.claimRoad(s,x.at))n++;});else M.ACCOUNT_ROAD.forEach(x=>{if(M.claimAccount(s,x.level))n++;});if(n)done('Получено наград: '+n);else fail('Пока нет доступных наград');break;}
+  case 'collectionClaim':if(M.claimCollection(s,id,Number(el.dataset.level)))done('Награда коллекции получена');else fail();break;
+  case 'mailClaim':if(M.mailbox(s,id))done('Содержимое письма получено');else fail();break;
+  case 'login':if(M.daily(s))done('Ежедневный подарок получен');else fail('Подарок уже получен');break;
+  case 'questClaim':{let kind=el.dataset.kind;ok=kind==='daily'?M.quest(s,id):kind==='weekly'?M.claimWeekly(s,id):M.claimAchievement(s,id);if(ok)done('Награда получена');else fail();break;}
+  case 'questAll':{let n=M.claimAllQuests(s);for(let q of M.ACHIEVEMENTS)if(M.claimAchievement(s,q.id))n++;if(n)done('Получено наград: '+n);else fail('Нет готовых наград');break;}
+  case 'passActivate':modal(tier===2?'Алмазный пропуск':'Золотой пропуск','<p>Дополнительные дорожки текущего сезона открываются сразу. Все достигнутые уровни доступны для получения.</p><div class="stack"><button class="btn warn full" data-meta="passConfirm" data-tier="'+tier+'" '+(s.gems<M.passPrice(s,tier)?'disabled':'')+'>Активировать · ◆ '+M.passPrice(s,tier)+'</button><button class="btn full line" data-meta="product" data-id="'+(tier===1?'pass_gold':s.season.tier===1?'pass_upgrade':'pass_diamond')+'">Платёжный пакет</button></div>',true);break;
+  case 'passConfirm':if(M.activatePass(s,tier)){closeModal();done('Пропуск активирован');}else fail();break;
+  case 'passClaim':if(M.claimPass(s,Number(el.dataset.level),tier))done('Сезонная награда получена');else fail();break;
+  case 'passAll':{let n=M.claimAllPass(s);if(n)done('Получено наград: '+n);else fail('Нет доступных наград');break;}
+  case 'passBonus':if(M.claimPassBonus(s))done('Бонус сезона получен');else fail();break;
+  case 'eventFight':startBattle('event');break;
+  case 'buyTickets':if(M.buyTickets(s))done('3 билета добавлены');else fail();break;
+  case 'eventFeatured':if(M.buyFeatured(s))done('Эксклюзив события получен');else fail();break;
+  case 'eventClaim':if(M.claimEvent(s,num))done('Награда события получена');else fail();break;
+  case 'freeChest':if(M.freeChest(s))done('Сундук в хранилище');else fail('Подарок уже получен');break;
+  case 'chestDialog':{const d=UI.chestDialog(s,id);modal(d.head,d.body,true);break;}
+  case 'startChest':if(M.startChest(s,id)){closeModal();done('Таймер открытия запущен');}else fail('Уже открывается другой сундук');break;
+  case 'speedChest':if(M.speedChest(s,id,el.dataset.method)){done('Сундук готов');const d=UI.chestDialog(s,id);modal(d.head,d.body,true);}else fail();break;
+  case 'openChest':{let r=M.openChest(s,id);if(r){done('Сундук открыт');modal(M.CHESTS[r.type].name,UI.bundleDialog('Трофеи получены!',r.bundle),true);}else fail('Сундук ещё закрыт');break;}
+  case 'reserve':if(M.moveReserve(s,id))done('Сундук перенесён');else fail();break;
+  case 'capsule':{let r=M.chest(s,el.dataset.kind);if(r){done('Капсула открыта');chestModal(r);}else fail();break;}
+  case 'dailyBeast':if(M.buyOffer(s,num)){done('Предложение получено');showDetail(num,'level');}else fail();break;
+  case 'marketBuy':if(M.buyMarket(s,id))done('Покупка за игровую валюту выполнена');else fail();break;
+  case 'vipActivate':modal('Клуб укротителей','<p>30 календарных дней. Внутриигровая покупка за кристаллы, без автоматического списания и без подписки на реальные деньги.</p><button class="btn warn full" data-meta="vipConfirm" '+(s.gems<450?'disabled':'')+'>Активировать · ◆ 450</button>',true);break;
+  case 'vipConfirm':if(M.activateVip(s)){closeModal();done('Клуб активирован');}else fail();break;
+  case 'vipDaily':if(M.vipDaily(s))done('Подарок клуба получен');else fail();break;
+  case 'product':{let d=UI.productDialog(s,id,bridge);modal(d.head,d.body,true);break;}
+  case 'purchaseSku':try{el.disabled=true;if(await bridge.purchase(s,id)){closeModal();done('Покупка подтверждена');}else fail('Покупка не подтверждена');}catch(e){fail(e.message)}finally{el.disabled=false}break;
+  case 'rewarded':try{el.disabled=true;if(await bridge.rewarded(s,id))done('Рекламная награда получена');else fail('Просмотр не завершён или исчерпан лимит');}catch(e){fail(e.message)}finally{el.disabled=false}break;
+ }
+}
+async function handleSystem(el){
+ let a=el.dataset.system,id=el.dataset.id,num=Number(id),slot=Number(el.dataset.slot),paid=el.dataset.tier==='1',delta=Number(el.dataset.delta)||0,ok=false;
+ function finished(msg){saveNow();refresh();toast(msg||'Готово');sound('reward');}function fail(){toast('Недостаточно ресурсов или действие недоступно','error');}
+ switch(a){
+ case 'keeperSelect':keeperSelected=id;renderV3('keeper');return;
+ case 'keeperEquip':ok=X.assignKeeper(s,id);break;
+ case 'keeperUpgrade':ok=X.upgradeKeeper(s,id);break;
+ case 'keeperUnlock':ok=X.unlockKeeper(s,id);break;
+ case 'keeperSkill':ok=X.skillKeeper(s,id,slot);break;
+ case 'keeperReset':ok=X.resetKeeper(s,id);break;
+ case 'sanctuaryTab':sanctuaryTab=id;renderV3('sanctuary');return;
+ case 'building':ok=X.improveBuilding(s,id);break;
+ case 'donate':ok=X.donate(s,id);break;
+ case 'expPick':modal('Выбрать зверька',V.expeditionPicker(s,id));return;
+ case 'expSend':ok=X.depart(s,el.dataset.route,num);if(ok)closeModal();break;
+ case 'expClaim':ok=X.claimExpedition(s,id);break;
+ case 'expRush':ok=X.rushExpedition(s,id);break;
+ case 'trialBattle':startBattle('trial');return;
+ case 'trialMore':ok=X.moreTrials(s);break;
+ case 'trialClaim':ok=X.claimTrial(s,num);break;
+ case 'eventPassClaim':ok=X.claimEventPass(s,num,paid);break;
+ case 'eventPassBuy':modal('Пропуск Кубка','<p>Открывает платную дорожку на текущую неделю. Награды за пройденные этапы доступны сразу.</p><button class="btn warn full" data-system="eventPassConfirm">Активировать · ◆ 220</button>',true);return;
+ case 'eventPassConfirm':ok=X.activateEventPass(s);if(ok)closeModal();break;
+ case 'eventPassPage':eventPassPage=Math.max(0,Math.min(2,eventPassPage+delta));renderV3('eventpass');return;
+ case 'fundClaim':ok=X.claimFund(s,num,paid);break;
+ case 'fundBuy':modal('Фонд развития','<p>Постоянный доступ к дополнительным наградам за уровни аккаунта. Разовая покупка за игровую валюту.</p><button class="btn warn full" data-system="fundConfirm">Активировать · ◆ 800</button>',true);return;
+ case 'fundConfirm':ok=X.activateFund(s);if(ok)closeModal();break;
+ case 'fundPage':fundPage=Math.max(0,Math.min(3,fundPage+delta));renderV3('fund');return;
+ case 'extraOffer':ok=X.buyExtra(s,id);break;
+ case 'choiceDialog':choicePage=0;modal('Контракт выбора',V.choiceView(s,num,choicePage));return;
+ case 'choicePage':choicePage=Math.max(0,choicePage+delta);modal('Контракт выбора',V.choiceView(s,Number(el.dataset.index),choicePage));return;
+ case 'chooseBeast':ok=X.chooseBeast(s,Number(el.dataset.index),num);if(ok)closeModal();break;
+ case 'product':{let d=UI.productDialog(s,id,bridge);modal(d.head,d.body,true);return;}
+ default:return;
+ }
+ if(ok)finished();else fail();
+}
+document.addEventListener('click',async e=>{
+ let v=e.target.closest('[data-system]');if(v){if(!v.disabled){sound();await handleSystem(v);}return;}let m=e.target.closest('[data-meta]');if(m){if(!m.disabled){sound();await handleMeta(m);}return;}let nav=e.target.closest('[data-nav]'),el=e.target.closest('[data-act]');if(nav&&(!el||nav===el)){if(battleDone&&screen==='battle'){sequence++;battle=null;closeModal();openScreen(nav.dataset.nav,true)}else{closeModal();openScreen(nav.dataset.nav)}sound();return;}
+ if(!el)return;if(el.disabled)return;
+ let a=el.dataset.act,id=el.dataset.id; if(a==='shade'&&e.target!==el)return;
+ if(a==='shade'||a==='close'){if(screen==='battle'&&battleDone){retreat('home')}else closeModal();return;}
+ sound();
+ switch(a){
+ case 'battle':startBattle(el.dataset.mode);break;
+ case 'backHome':retreat('home');break;
+ case 'retreat':retreat(el.dataset.navto);break;
+ case 'detail':showDetail(Number(id));break;
+ case 'node':$('.mx-detail-stack').innerHTML=S.talentWheel(s,getBeast(detailId),Number(id));break;
+ case 'preview':{
+   let idx=Number(el.dataset.skill),b=getBeast(detailId);detailStage?.preview(idx);
+   $$('.show-moves button').forEach(x=>x.classList.toggle('viewing',Number(x.dataset.skill)===idx));$('.try-move').textContent=b.skills[idx].name+' · '+b.skills[idx].cost+' ⚡';break;}
+ case 'speed':fast=!fast;renderBattle();break;
+ case 'filter':filter=el.dataset.filter;renderPage=0;renderCollection();break;
+ case 'page':renderPage+=Number(el.dataset.delta);renderCollection();break;
+ case 'swap':swapModal(Number(el.dataset.slot));break;
+ case 'equip':if(s.extra.expeditions.some(e=>e.beast===Number(id)))toast('Зверёк находится в экспедиции','error');else swapModal(null,Number(id));break;
+ case 'chooseSwap':if(s.extra.expeditions.some(e=>e.beast===Number(id))){toast('Зверёк в экспедиции','error');break;}s.team[Number(el.dataset.slot)]=Number(id);closeModal();refresh();toast('Отряд обновлён');break;
+ case 'equipSlot':s.team[Number(el.dataset.slot)]=Number(el.dataset.new);closeModal();refresh();toast('Отряд обновлён');break;
+ case 'levelup':if(upgrade(s,Number(id))){refresh();showDetail(Number(id));toast('Зверёк улучшен!')}else toast('Недостаточно ресурсов','error');break;
+ case 'ascend':if(ascend(s,Number(id))){refresh();showDetail(Number(id));toast('Зверёк получил новую звезду!')}break;
+ case 'skillup':if(upgradeSkill(s,Number(id),Number(el.dataset.skill))){refresh();showDetail(Number(id));toast('Навык улучшен!')}else toast('Недостаточно ресурсов','error');break;
+ case 'chest':{let r=chest(s,el.dataset.kind);if(r){refresh();chestModal(r)}else toast('Недостаточно ресурсов','error');break;}
+ case 'exchange':{let c=id==='gold'?55:40;if(pay(s,{gems:c})){reward(s,id==='gold'?{gold:1000}:{essence:30});refresh();toast('Ресурсы получены')}break;}
+ case 'daily':if(daily(s)){refresh();toast('Ежедневный подарок получен');sound('reward')}break;
+ case 'achievement':if(claimAchievement(s,id)){refresh();toast('Достижение получено');sound('reward')}break;
+ case 'buyOffer':if(buyOffer(s,Number(id))){refresh();toast('Зверёк получен');sound('reward')}break;
+ case 'weekly':if(claimWeekly(s,id)){refresh();toast('Недельная награда получена');sound('reward')}break;
+ case 'quest':if(quest(s,id)){refresh();toast('Награда получена');sound('reward')}break;
+ case 'premium':modal('Премиум-пропуск','<p>Открывает второй ряд сезонных наград. Стоимость 140 кристаллов.</p><div class="stack"><button class="btn warn full" data-act="premiumConfirm" '+(!canPay({gems:140})?'disabled':'')+'>Подтвердить · ◆ 140</button><button class="btn full" data-act="close">Отмена</button></div>',true);break;
+ case 'premiumConfirm':if(purchasePremium(s)){closeModal();refresh();toast('Премиум-пропуск активирован')}break;
+ case 'claimPass':if(claimPass(s,Number(el.dataset.level),el.dataset.premium==='1')){refresh();toast('Награда получена');sound('reward')}break;
+ case 'passPage':passPage=Math.max(0,Math.min(4,passPage+Number(el.dataset.delta)));renderPass();break;
+ case 'ad':try{el.disabled=true;if(await bridge.rewarded(s)){refresh();toast('Награда получена')}else toast('Просмотр не завершён','error')}catch(err){toast(err.message,'error')}finally{el.disabled=false}break;
+ case 'purchase':try{el.disabled=true;if(await bridge.purchase(s,id)){refresh();toast('Покупка подтверждена')}else toast('Покупка не подтверждена','error')}catch(err){toast(err.message,'error')}finally{el.disabled=false}break;
+ case 'battleSkill':chooseSkill(el.dataset.skill);break;
+ case 'target':chooseTarget(id);break;
+ case 'auto':auto=!auto;renderBattle();scheduleTurn();break;
+ case 'settings':settings();break;
+ case 'graphics':s.settings.quality=['auto','low','balanced','high'].includes(el.dataset.quality)?el.dataset.quality:'auto';saveNow();settings();break;
+ case 'monitor':s.settings.monitor=!s.settings.monitor;saveNow();settings();break;
+ case 'sound':s.settings.sound=!s.settings.sound;saveNow();settings();break;
+ case 'export':{let url=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='beastbreak-save.json';a.click();URL.revokeObjectURL(url);toast('Резервная копия создана');break;}
+ case 'import':$('#importInput')?.click();break;
+ case 'resetConfirm':modal('Сбросить прогресс?','<p>Все локальные ресурсы, зверьки и достижения будут удалены.</p><div class="stack"><button class="btn warn full" data-act="reset">Удалить прогресс</button><button class="btn full" data-act="close">Отмена</button></div>',true);break;
+ case 'reset':s=defaults();saveNow();closeModal();openScreen('home',true);toast('Прогресс сброшен');break;
+ }
+});
+$('#profileBtn').addEventListener('click',()=>{if(screen!=='battle')profile();});
+$('#settingsBtn').addEventListener('click',()=>{if(screen!=='battle')settings();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(screen==='battle'&&battleDone)retreat('home');else if($('#modalRoot').children.length)closeModal();else if(screen==='battle'&&!battleDone)openScreen('home');}if(screen==='battle'&&!$('#modalRoot').children.length&&['1','2','3','4'].includes(e.key))chooseSkill(Number(e.key)-1)});
+document.addEventListener('visibilitychange',()=>{if(stage)stage.pause=document.hidden;});
+let lastChestReady=new Set();
+setInterval(()=>{let now=Date.now();for(let el of $$('[data-meta-countdown]')){let end=Number(el.dataset.metaCountdown),sec=Math.max(0,Math.ceil((end-now)/1000));el.textContent=sec>=86400?Math.floor(sec/86400)+' д '+Math.floor(sec%86400/3600)+' ч':sec>=3600?Math.floor(sec/3600)+':'+String(Math.floor(sec%3600/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'):Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
+let freshlyReady=s.chests.filter(c=>c.readyAt&&c.readyAt<=now&&!lastChestReady.has(c.id));freshlyReady.forEach(c=>lastChestReady.add(c.id));if(freshlyReady.length){wallet();if(screen==='vault'&&!$('#modalRoot').children.length)renderVault();else if(screen==='home'&&!$('#modalRoot').children.length){renderHome();}}
+if(screen==='sanctuary'&&sanctuaryTab==='exp'&&!$('#modalRoot').children.length&&s.extra.expeditions.some(e=>e.end<=now)&&!$('.exp-running [data-system="expClaim"]'))renderV3('sanctuary');
+},1000);
+saveNow();openScreen('home',true);
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});

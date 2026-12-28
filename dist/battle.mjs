@@ -1,0 +1,70 @@
+import * as X from './systems.mjs';
+import {ROSTER,getBeast} from './data.mjs';
+import {effectiveStats,eventInfo} from './meta.mjs';
+function makeUnit(b,side,slot,level,ranks=[1,1,1,1],stars=0,stats=null){
+ let scale=1+(level-1)*.14+stars*.12;let max=stats?.hp??Math.round(b.hp*scale);return {id:(side?'e':'p')+slot,b,side,slot,level,ranks:[...ranks],hp:max,max,atk:stats?.atk??Math.round(b.atk*scale),speed:stats?.speed??b.speed+(level-1)*.45,energy:stats?.energy??40,crit:stats?.crit??.10,guard:stats?.guard??0,regen:stats?.regen??8,shield:0,stun:0,break:0,burn:0,burnDamage:0,haste:0};
+}
+export function createBattle(s,mode='campaign',rng=Math.random){
+ let p=s.team.map((id,i)=>makeUnit(getBeast(id),0,i,s.owned[id].level,s.owned[id].ranks,s.owned[id].stars||0,effectiveStats(s,id)));
+ let level=mode!=='campaign'?Math.max(1,Math.round(p.reduce((a,b)=>a+b.level,0)/4)):Math.min(15,1+Math.floor((s.stage-1)/2));
+ let maxRarity=mode==='campaign'?Math.min(3,Math.floor((s.stage-1)/5)):Math.min(3,Math.floor(s.trophies/160)+1);
+ let pool=ROSTER.filter(b=>b.rarity<=maxRarity),enemy=[];let used=new Set();
+ for(let i=0;i<4;i++){let b;do{b=pool[Math.floor(rng()*pool.length)]}while(used.has(b.id));used.add(b.id);enemy.push(makeUnit(b,1,i,level,[1,1,1,1]));}
+ let units=[...p,...enemy],round=1,queue=[];
+ 
+ let event=mode==='event'?eventInfo():null;
+ if(event)for(let u of units){if(event.kind===1&&u.b.role==='tank'){u.max=Math.round(u.max*1.22);u.hp=u.max;}if(event.kind===2)u.energy=Math.min(100,u.energy+25);}
+ const trial=mode==='trial'?X.TRIALS[Math.min(4,s.extra.trial.stage)]:null;if(trial){for(let u of enemy){if(trial.type==='speed'||trial.type==='boss')u.speed*=1.1;if(trial.type==='hp'||trial.type==='boss'){u.max=Math.round(u.max*1.2);u.hp=u.max;}if(trial.type==='energy')u.energy=70;if(trial.type==='attack'||trial.type==='boss')u.atk=Math.round(u.atk*1.15);}}
+ const battle={mode,event,trial,keeper:s.extra.activeKeeper,keeperLevel:s.extra.keepers[s.extra.activeKeeper].level,units,round,queue,turn:null,result:null,gauge:[0,0],messages:[],sequence:0};
+ nextRound(battle);advance(battle);return battle;
+}
+const living=(battle,side)=>battle.units.filter(u=>u.hp>0&&(side==null||u.side===side));
+function nextRound(b){if(b.round===3&&!b.keeperUsed){b.keeperUsed=true;b.keeperTrigger=true;let boost=Math.min(.25,.07+b.keeperLevel*.002);for(let u of living(b,0)){if(b.keeper==='ember')u.energy=Math.min(100,u.energy+15+Math.floor(b.keeperLevel/4));if(b.keeper==='tide'||b.keeper==='moon')u.hp=Math.min(u.max,u.hp+Math.round(u.max*boost));if(b.keeper==='grove')u.shield=Math.min(u.max,u.shield+Math.round(u.max*boost));if(b.keeper==='storm')u.haste=Math.max(u.haste,3);if(b.keeper==='moon'){u.stun=0;u.burn=0;u.break=0;}}b.messages.push('Хранитель · '+X.KEEPERS.find(k=>k.id===b.keeper).skill);}b.queue=living(b).sort((a,c)=>(c.speed+c.haste*1.6)-(a.speed+a.haste*1.6)||a.side-c.side).map(u=>u.id);living(b).forEach(u=>{if(u.haste>0)u.haste--;});}
+export function getUnit(b,id){return b.units.find(u=>u.id===id);}
+export function current(b){return getUnit(b,b.turn);}
+export function validSkills(u){return u.b.skills.map((skill,i)=>({...skill,index:i,usable:u.level>=skill.unlock&&u.energy>=skill.cost})).filter(s=>s.usable)}
+export function eligible(b,u,skill){if(['heal','teamheal','guard'].includes(skill.type))return living(b,u.side);return living(b,1-u.side);}
+export function decide(b,rng=Math.random){const u=current(b);if(!u)return null;let available=validSkills(u);let low=living(b,u.side).sort((a,c)=>a.hp/a.max-c.hp/c.max)[0];let heal=available.find(s=>s.type==='heal'||s.type==='teamheal');let skill=heal&&low.hp/low.max<.65?heal:available.filter(s=>!['heal','teamheal'].includes(s.type)).sort((a,c)=>c.cost-a.cost)[0];skill??=available[0];let targets=eligible(b,u,skill);let target=skill.type==='heal'?low:targets.sort((a,c)=>(a.hp/a.max)-(c.hp/c.max)+(a.b.e.weak===u.b.element?-.35:0)+(c.b.e.weak===u.b.element?.35:0))[0];return {skill,target};}
+export function advance(b){
+ if(!living(b,0).length||!living(b,1).length){b.result=!!living(b,0).length;b.turn=null;return;}
+ if(b.round>25){b.result=living(b,0).reduce((a,c)=>a+c.hp,0)>living(b,1).reduce((a,c)=>a+c.hp,0);b.turn=null;return}
+ while(true){if(!b.queue.length){b.round++;if(b.round>25){b.result=living(b,0).reduce((a,c)=>a+c.hp,0)>living(b,1).reduce((a,c)=>a+c.hp,0);b.turn=null;return;}nextRound(b);}
+ let id=b.queue.shift(),u=getUnit(b,id);if(!u||u.hp<=0)continue;
+ if(u.burn>0){u.burn--;u.hp=Math.max(0,u.hp-u.burnDamage);b.messages.push(u.b.name+' получает урон от огня');if(u.hp===0){if(!living(b,0).length||!living(b,1).length){b.result=!!living(b,0).length;b.turn=null;return;}continue;}}
+ if(u.stun>0){u.stun--;b.messages.push(u.b.name+' пропускает ход');continue;}
+ b.turn=id;u.energy=Math.min(100,u.energy+(u.regen||8));return;}
+}
+export function action(b,index,targetId,rng=Math.random){
+ let u=current(b);if(!u||b.result!==null)return null;
+ let skill=index==='guard'?{name:'Защита',cost:0,type:'guard',power:1,unlock:1}:index==='burst'?{name:'Дикий разлом',cost:0,type:'burst',power:1.75,unlock:1}:u.b.skills[index];if(!skill||u.level<skill.unlock||u.energy<skill.cost||index==='burst'&&b.gauge[u.side]<100)return null;
+ const eligibleTargets=index==='burst'?living(b,1-u.side):eligible(b,u,skill);
+ let target=getUnit(b,targetId);if(skill.type==='guard')target=u;
+ if(!target||!eligibleTargets.includes(target)&&skill.type!=='guard')return null;
+ let targets=['aoe','burst','teamheal'].includes(skill.type)?eligibleTargets:[target];
+ let result={actor:u,skill,target,events:[],rank:typeof index==='number'?u.ranks[index]:1};
+ u.energy=Math.max(0,u.energy-skill.cost);if(index===0)u.energy=Math.min(100,u.energy+18);if(index==='burst')b.gauge[u.side]=0;
+ let rate=skill.power*(1+(result.rank-1)*.16);
+ function heal(v,mult=rate){let n=Math.min(v.max-v.hp,Math.round(u.atk*mult));v.hp+=n;result.events.push({id:v.id,kind:'heal',n});}
+ function hit(v,p=rate){let weak=v.b.e.weak===u.b.element,crit=rng()<(u.crit||.10);let d=Math.max(1,Math.round(u.atk*p*(weak?1.52:1)*(crit?1.35:1)*(.92+rng()*.16)));let absorbed=Math.min(v.shield,d);v.shield-=absorbed;d-=absorbed;v.hp=Math.max(0,v.hp-d);result.events.push({id:v.id,kind:'damage',n:d,weak,crit,absorbed});if(weak){b.gauge[u.side]=Math.min(100,b.gauge[u.side]+(b.event?.kind===0?36:28));v.break++;if(v.break>=2&&v.hp>0){v.stun=Math.max(v.stun,1);v.break=0;result.events.push({id:v.id,kind:'break',n:0});}}else b.gauge[u.side]=Math.min(100,b.gauge[u.side]+9);return d;}
+ switch(skill.type){
+ case 'heal':case 'teamheal':targets.forEach(v=>heal(v));break;
+ case 'guard':u.shield+=Math.round(u.max*.36*(1+(u.guard||0)));u.energy=Math.min(100,u.energy+24);result.events.push({id:u.id,kind:'shield',n:Math.round(u.max*.36*(1+(u.guard||0)))});break;
+ case 'shield':hit(target,rate*.72);for(let v of living(b,u.side)){let n=Math.round(u.atk*rate*.55*(1+(u.guard||0)));v.shield=Math.min(v.max,v.shield+n);result.events.push({id:v.id,kind:'shield',n});}break;
+ case 'stun':hit(target);if(target.hp>0){target.stun=Math.max(1,target.stun);result.events.push({id:target.id,kind:'stun',n:0});}break;
+ case 'drain':{let dmg=hit(target);heal(u,dmg/u.atk*.62);break}
+ default:targets.forEach(v=>hit(v));break;}
+ // Elemental signature effects add a tactical identity beyond the shared role.
+ if(skill.effect){
+  const rival=target.side!==u.side?target:living(b,1-u.side)[0],ally=target.side===u.side?target:living(b,u.side).sort((a,c)=>a.hp/a.max-c.hp/c.max)[0];
+  switch(skill.effect){
+   case 'burn':if(rival&&rival.hp>0){rival.burn=2;rival.burnDamage=Math.ceil(u.atk*.25);result.events.push({id:rival.id,kind:'burn',n:rival.burnDamage});}break;
+   case 'cleanse':if(ally){ally.stun=0;ally.burn=0;ally.break=0;result.events.push({id:ally.id,kind:'cleanse',n:0});}break;
+   case 'charge':u.energy=Math.min(100,u.energy+14);break;
+   case 'ward':{let n=Math.round(u.max*.13);u.shield=Math.min(u.max,u.shield+n);result.events.push({id:u.id,kind:'shield',n});break;}
+   case 'haste':u.haste=2;break;
+   case 'lumen':if(ally)heal(ally,.7);break;
+   case 'steal':if(rival){let n=Math.min(rival.energy,12);rival.energy-=n;u.energy=Math.min(100,u.energy+n);}break;
+  }
+ }
+ b.messages.push(u.b.name+' · '+skill.name);b.sequence++;return result;
+}

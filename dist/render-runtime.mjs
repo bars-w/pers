@@ -1,0 +1,72 @@
+import {T} from './sculpt.mjs';
+export const QUALITY={low:{pixels:310000,dpr:1,fx:.70,fps:30,lod:-1},balanced:{pixels:650000,dpr:1.35,fx:.85,fps:60,lod:0},high:{pixels:1300000,dpr:1.75,fx:1,fps:60,lod:1}};
+const scaleFor=(w,h,cap,dpr)=>Math.min(dpr,Math.sqrt(cap/(w*h)));
+export function resolution(w,h,dpr,quality,sprite=false){
+ const q=QUALITY[quality]||QUALITY.balanced;
+ const factor=sprite?Math.min(1,scaleFor(w,h,620000,1)):Math.max(.45,scaleFor(w,h,q.pixels,Math.min(dpr,q.dpr)));
+ return {w:Math.max(1,Math.round(w*factor)),h:Math.max(1,Math.round(h*factor)),fx:sprite?.73:Math.min(q.fx,factor)}
+}
+export function gpuRenderer(){
+ const canvas=document.createElement('canvas');
+ try{
+  // Reject software WebGL (SwiftShader or equivalent) instead of silently running
+  // a heavy software 3D pipeline on a smartphone.
+  const gl=canvas.getContext('webgl2',{alpha:true,antialias:false,premultipliedAlpha:true,powerPreference:'high-performance',failIfMajorPerformanceCaveat:true,depth:true,stencil:false,preserveDrawingBuffer:false});
+  if(!gl)return null;
+  let debug=gl.getExtension('WEBGL_debug_renderer_info');
+  let renderer=debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'';
+  if(/swiftshader|llvmpipe|software renderer|softpipe/i.test(renderer)){gl.getExtension('WEBGL_lose_context')?.loseContext();return null}
+  const out=new T.WebGLRenderer({canvas,context:gl,alpha:true,antialias:false,powerPreference:'high-performance'});out.setPixelRatio(1);
+  out.setClearColor(0,0);out.sortObjects=true;
+  return out
+ }catch{return null}
+}
+const atlasCache=new Map(),W=112,H=132,F=5;
+function loadAtlas(id){
+ if(atlasCache.has(id)){const a=atlasCache.get(id);atlasCache.delete(id);atlasCache.set(id,a);return a}
+ const a={image:new Image(),portrait:new Image()};a.image.decoding='async';a.image.src='./art/rigframes/'+id+'.webp';a.portrait.decoding='async';a.portrait.src='./art/faces/'+id+'.webp';
+ atlasCache.set(id,a);if(atlasCache.size>8)atlasCache.delete(atlasCache.keys().next().value);return a
+}
+export class SpriteRenderer{
+ constructor(){this.domElement=document.createElement('canvas');this.ctx=this.domElement.getContext('2d',{alpha:true});this.info={render:{calls:0,triangles:0}}}
+ setSize(w,h){if(this.domElement.width!==w)this.domElement.width=w;if(this.domElement.height!==h)this.domElement.height=h}
+ preload(b){return loadAtlas(b.id)}
+ renderStage(S,t){
+  const c=this.ctx,canvas=this.domElement,scale=canvas.width/S.w;
+  c.setTransform(scale,0,0,canvas.height/S.h,0,0);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='medium';c.clearRect(0,0,S.w,S.h);
+  const items=S.models.filter(r=>r.m.visible).map(r=>({r,p:S.point(r.m.position),top:S.point(r.m.position,1)})).sort((a,b)=>a.p.y-b.p.y);
+  this.info.render.calls=0;
+  for(let {r,p,top} of items){
+   const rec=r.atlas??loadAtlas(r.b.id),img=rec.image,h=Math.abs(p.y-top.y)*4.36/.906*(r.m.scale.x/r.scale),w=h*W/H;
+   if(!(h>0&&w>0))continue;
+   const a=Math.atan2(Math.sin(r.m.rotation.y),Math.cos(r.m.rotation.y)),n=Math.abs(a),dir=n<Math.PI/4?0:n<Math.PI*.75?1:2;
+   let key=r.pose==='defeat'||r.dead?'defeat':r.pose==='hit'?'hit':r.pose==='victory'?'victory':r.pose?r.atlasKey:'idle';
+   let row=key==='idle'?0:typeof key==='number'?key+1:({guard:5,burst:6,hit:7,defeat:8,victory:9})[key]??0;
+   let frame=row===0?Math.floor((t*6+r.b.id*.35)%F):Math.min(F-1,Math.max(0,Math.round((r.phase||0)*(F-1))));
+   c.save();c.translate(p.x,p.y);if(a<0)c.scale(-1,1);
+   if(img.complete&&img.naturalWidth){c.drawImage(img,(dir*F+frame)*W,row*H,W,H,-w*.5,-h*.7744,w,h);this.info.render.calls++}
+   else if(rec.portrait.complete&&rec.portrait.naturalWidth){let s=h*.55;c.beginPath();c.arc(0,-s*.55,s*.48,0,Math.PI*2);c.clip();c.drawImage(rec.portrait,-s*.5,-s,s,s);this.info.render.calls++}
+   c.restore()
+  }
+ }
+ dispose(){this.ctx.clearRect(0,0,this.domElement.width,this.domElement.height);this.domElement.width=1;this.domElement.height=1}
+}
+export function makeShadowTexture(){
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=64;const c=canvas.getContext('2d'),g=c.createRadialGradient(32,32,1,32,32,32);
+ g.addColorStop(0,'rgba(24,16,40,.75)');g.addColorStop(.42,'rgba(24,16,40,.55)');g.addColorStop(1,'rgba(24,16,40,0)');c.fillStyle=g;c.fillRect(0,0,64,64);
+ return new T.CanvasTexture(canvas)
+}
+export class FrameMeter{
+ constructor(){this.reset()}
+ reset(){this.samples=[];this.gpu=[];this.prev=0;this.ms=0;this.dt=0;this.lastMetric=0}
+ push(now,cpu,gpu){if(this.prev&&now-this.prev<1000){this.dt+=now-this.prev;this.ms+=cpu;this.samples.push([now-this.prev,cpu]);if(this.samples.length>90)this.samples.shift()}this.prev=now;if(Number.isFinite(gpu)){this.gpu.push(gpu);if(this.gpu.length>40)this.gpu.shift()}}
+ stats(){let n=this.samples.length,avg=i=>n?this.samples.reduce((a,x)=>a+x[i],0)/n:0,dt=avg(0),sort=this.samples.map(v=>v[1]).sort((a,b)=>a-b);return {fps:dt?Math.round(1000/dt*10)/10:0,cpuMs:Math.round(avg(1)*100)/100,p95Ms:sort.length?Math.round(sort[Math.floor((sort.length-1)*.95)]*100)/100:0,gpuMs:this.gpu.length?Math.round(this.gpu.reduce((a,b)=>a+b,0)/this.gpu.length*100)/100:null,samples:n}}
+}
+// Non-blocking GPU timer: never read a query until the driver marks it ready.
+export class GpuTimer{
+ constructor(gl){this.gl=gl;this.ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');this.pending=[];this.current=null}
+ begin(){if(!this.ext||this.current||this.pending.length>3)return;let q=this.gl.createQuery();if(!q)return;this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT,q);this.current=q}
+ end(){if(!this.current)return;this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);this.pending.push(this.current);this.current=null}
+ sample(){let gl=this.gl,ext=this.ext;if(!ext||!this.pending.length)return null;let q=this.pending[0];if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))return null;this.pending.shift();let ms=gl.getParameter(ext.GPU_DISJOINT_EXT)?null:gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;gl.deleteQuery(q);return ms}
+ dispose(){if(this.current)this.end();for(let q of this.pending)this.gl.deleteQuery(q);this.pending=[]}
+}
