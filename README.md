@@ -1,0 +1,133 @@
+# BEAST//BREAK — Arena of Beasts
+Original local-first browser game. No mandatory backend, subscription, analytics provider or remote database. All runtime libraries and assets are served locally. The game uses Three.js (MIT), original procedural 3D meshes, a Canvas projection renderer when WebGL 2 is unavailable, and a client-side rules engine.
+
+## Run
+Serve the `dist/` directory on any static HTTPS web host. Locally run `python3 -m http.server 8080 --directory dist` and open http://localhost:8080. The optional service worker caches the client after the first visit so it can also load offline. No build step, CDN, or npm install required.
+
+## Sakura update (v4)
+The visual revision keeps the existing v3 save schema and progression. Open the fox on the city screen or any beast in the collection, drag the model to rotate it, and touch one of the four skill icons to preview its animation. Previews never spend resources, unlock skills or change a battle. The talent tab displays all three pairs of choices.
+
+The city has an illustrated background and animated falling petals. Collection portraits and the five guardian portraits are separate illustrations. The 56 fighters share a procedural chibi rig. Mesh proportions, attachments, fur, costume and posture vary by species and fighter. Their four skills each draw on a set of 20 motion families including guard and team burst. Accessories, expression, class, weapon, body type and element change the motion and particles. WebGL uses a perspective camera with painted scenery mapped onto ground and upright planes. The fallback uses the same articulated fighter meshes and a software depth buffer above the painted battlefield. The scenery is viewed from the combat camera.
+
+## Game
+- 56 original beasts, 7 elements, 4 role classes, 4 rarity tiers; 8 starter beasts.
+- Tactical 4v4 individual turns, speed initiative, energy, basic attacks, target selection, 4 abilities (unlocks at level 3 and 6), guard, elemental weakness, stun, shields, healing, burn, haste, cleanse, energy steal, and team Break burst.
+- Campaign and arena against AI. Arena trophies unlock rank tiers; not network multiplayer.
+- Ten resources (gold, crystals, essence, sigil dust, keys, arena medals, event tokens, tickets, insights and sanctuary marks), plus XP, beast cards and rarity-specific universal cards. 15 beast levels, 5 skill ranks, 5 ascension stars, 3 branching talents, 3 socket slots and 6 sigil attributes. Collection mastery modifies combat stats.
+- Four timed battle chest grades, 4 standard slots and a reserve, keys and crystal acceleration. Two capsule pools with explicit base probabilities and pity thresholds, daily guaranteed beast offers and limited rotating resource exchanges.
+- 25 trophy milestones, 40 account milestone rewards, elemental collection sets, daily login cycle, daily/weekly missions, achievements and mailbox. 28-day season with 40 levels, free/gold/diamond tracks (120 rewards) and bonus tiers, plus unclaimed rewards forwarded to mail. Weekly rotating events with different battle modifiers, tickets, token exchange and 4 exclusive beasts.
+- Five guardian characters, 61 levels and three 20-point skill branches each; guardian bonuses affect the actual combat engine. 
+- Local sanctuary with 20 levels, four upgradeable buildings, contributions, permanent combat bonuses and timed reserve-beast expeditions.
+- Five-stage trials, separate weekly 15-level event pass with 30 rewards, 20-milestone growth fund with 40 rewards, selectable beast contracts, and eight rotating offers.
+- Optional 30-day club, 15 real-purchase SKU definitions and 4 rewarded-ad reward types (actual SDK disabled until integrated).
+- Portrait-first mobile lobby with four tabs. In portrait combat each side has a single row of four beasts. Landscape uses two groups on opposing sides.
+- Local save, versioned schema, manual import/export, no automatic data transmission.
+- Animated original 3D creature assembly from geometry with articulated limbs, ears, tails and wings; idle, attack, cast, hit, defeat and victory motions; real-time particles and energy rings.
+
+## Module map
+`data.mjs`: roster, elements, ability descriptions, arena definitions and objectives.
+`battle.mjs`: battle state, turn order, skill effects, AI, elemental damage and resolution.
+`meta.mjs`: currency, upgrades, unlocks, progression, shops, missions, pass, persistence, platform integration.
+`creatures.mjs`: original procedural creature geometry and rig animation.
+`arena.mjs`: Three.js stage, camera, environment, animation and effects, portrait and loot rendering.
+`software.mjs`: software projection renderer for devices without WebGL2; no WebGL fallback assets need downloading.
+`app.mjs`: browser screens, input, store and battle UI.
+`meta-ui.mjs`, `meta.css`: progression, economy, collection detail, store, event and chest views.
+`systems.mjs`, `systems-ui.mjs`: v3 guardian, sanctuary, trial, expedition, pass, growth fund and offer rules and UI.
+`game-v3.css`: responsive fantasy skin, bottom navigation, portrait battle framing.
+`sakura.css`, `sakura.mjs` provide the city, navigation, roster, skill preview controls, battle commands, item artwork and talent wheel.
+`sculpt.mjs` builds indexed surfaces, joint batches, cel lighting and ink outlines.
+`motion.mjs` maps actions to character animation. `effects.mjs` draws effects below and above actors.
+`art/` contains original generated scenery, four-by-four icon sheets, the brand, portraits and local Nunito fonts. See Nunito-OFL.txt and vendor/THREE-LICENSE for the included third-party licenses.
+`style.css`: responsive visual theme, layouts and animation.
+`sw.js`: offline client assets.
+`tests/smoke.mjs`: 100 randomized simulated battles and validations of models, progression, economy, receipts.
+`tests/meta-v2.mjs`: migration, card progression, talents, sigils, inventory, combat modifiers, chest timers and reserve, all 120 pass claims, event rotation, market stock, receipts, ad limits, UI rendering and 100 additional economy-integrated battle simulations.
+
+`tests/meta-v3.mjs`: v2 migration, guardian bonuses, sanctuary, reserve expeditions, trials, 30 event pass and 40 fund rewards, 15 SKUs, daily reset, UI and 120 additional battle simulations.
+
+## Data boundary / real monetization
+The build is fully playable without payments or internet after assets load. Ads and real-money purchases are **disabled by design** until an actual distribution platform is chosen. The shop uses earned virtual currencies; no credit card or payment details are collected.
+
+Inject a trusted SDK bridge as `window.BeastBreakPlatform` prior to loading `app.mjs`:
+```js
+window.BeastBreakPlatform = {
+  async purchase(sku) { /* call actual platform SDK, return receipt */ },
+  async verifyReceipt(receipt) { /* verify with trusted service/platform; return {id, sku} */ },
+  async rewardedAd() { /* return true only after verified reward callback */ }
+}
+```
+The platform adapter rejects duplicate receipt IDs in the local profile. Client storage is modifiable; this is only an integration seam, **not an authoritative paid wallet or anti-cheat system**. For production real-money goods, use platform/server verified entitlement and transaction ledger, verify each paid grant, and cloud-backup only the minimal permitted account state / receipts. Arena versus other people would require a separately designed trusted network service.
+
+## Tests
+```bash
+node tests/smoke.mjs
+node tests/meta-v2.mjs
+node tests/meta-v3.mjs
+node tests/motion-v4.mjs
+```
+Tests exercise 56 mesh models, skill unlocks, purchases, daily and seasonal claims, 320 simulated battles, and duplicate receipt handling. The motion suite checks geometry, sampled pose transforms for all 224 skills, finite effect drawing commands, portrait assets, talent nodes and selected raster frames. The interface was checked in a desktop browser at 360×720, 390×844, 440×824 and full width. The 390×844 check included manual targeting and combat through victory in auto mode. Visual check used Canvas fallback because the cloud browser had WebGL disabled. Native WebGL rendering, real device performance, accessibility, balancing, store SDK contracts, live operations and security require device/platform testing before a commercial release. Models are original stylized procedural assets; they are not bespoke sculpted production models.
+
+## Local-first limitations
+Calendar events, seasons and timers are computed on the device; they require no scheduled cloud service. The browser backup and local receipt list are not tamper-proof. Real purchases require an authoritative platform/backend ledger and trusted time to avoid checkout errors, replay, clock manipulation and save rollback. AI arena opponents are not real participants; market values and grant rates are initial tuning values, not verified live retention metrics.
+
+## Version 5 — Spatial courtyard and signature fighters
+
+- The arena uses a real world-space courtyard mesh with beveled individual paving
+  stones, rail coping, six lanterns and a gilded circular inlay. The painted skyline
+  is still a distant backdrop. Arena colors follow the existing stage palette.
+  Actors, shadows, lamps and spell effects project through the same camera.
+- All 56 creatures have denser, interpolated contour meshes. The showcase uses a
+  higher tessellation setting. Nine fighters (starter IDs 0–7 and Kitsune) have
+  authored costume/accessory changes. Tail color is applied on the actual mesh
+  instead of overlapping surfaces. The CPU renderer now interpolates lighting
+  and color between vertices, with the GPU shader using the same color direction.
+- The eight signature fighting styles extend the existing 20 motion families
+  without changing attack rules or the impact time. Claw, heavy and aerial attacks
+  have separate effect accents. Every skill remains previewable in the dossier.
+- Locked beast dossiers now list interactive skill previews and descriptions;
+  capsule reveals have a rarity-colored highlight and an entrance animation.
+- No changes to the save schema, currency and reward tables, hero IDs or server
+  requirements. The old browser profile remains compatible. Real-money provider
+  integration remains a separate release requirement.
+- Run `node tests/court-v5.mjs` for 18 arena projection checks (all six palettes,
+  three viewports) and nine higher-detail model checks, alongside the four prior
+  regression suites. Visual inspection was performed on the desktop browser.
+  Full real-device portrait frame-rate and art polish are still outstanding.
+  The creatures remain procedural meshes with shared skeletal/motion components,
+  not individually artist-sculpted and skin-weighted character assets.
+
+## Version 6 — Three.js performance pass
+
+- Actual WebGL2 hardware is the primary renderer. Every character is converted
+  to a single indexed, rigidly bone-weighted Three.js SkinnedMesh at scene load;
+  the same original animation joints drive the skeleton. At most one extra
+  outline pass is used in the high-detail inspection view. Terrain, characters
+  and world-space shadows render together without GPU-to-Canvas readback.
+- Balanced and low meshes use less subdivision, leaving the high-detail model
+  available in the inspection window. Pixel budgets are capped by the graphics
+  preset; Auto decreases render resolution and effects when measured CPU/GPU
+  load is excessive. Settings include Eco, Balanced, High and a live FPS/CPU/GPU
+  monitor (GPU time only on supported hardware).
+- If hardware WebGL2 is missing or lost, a 2D fallback draws baked frames of the
+  same animated models instead of software-rasterizing hundreds of thousands
+  of triangles every frame. All 56 have 10 action rows, three directions and
+  five frames per row (8,400 frames). The sprites are loaded on demand, use a
+  bounded cache, and the service worker caches viewed atlases. At most one
+  CPU raster of the static court occurs on a resize. Fallback intentionally
+  trades smooth 3D rotation and detail for speed.
+- Existing profile storage, economy, skill rules and IDs are unchanged.
+- `node tests/render-v6.mjs`: 56 rigs, 336 sampled actions, maximum world-space
+  vertex difference about 1.3e-7; 2,206 original body/outline draws vs 56 main
+  GPU meshes, 2,499,316 original triangles across roster including outline
+  passes vs 796,406 balanced triangles. All five existing test suites also ran.
+- Browser QA fixture: copy `tests/fixtures/perf-qa.html` temporarily to
+  `dist/perf-qa.html` before local preview; remove before publication.
+  Same 390x650 eight-fighter scene, cloud browser without WebGL2: old software
+  combat CPU frame 73.74 ms average (17 measured frames), new atlas combat
+  4.34 ms (9 frames) and repeat 4.54 ms (9 frames). Actual browser scheduling
+  was only ~2–3 FPS, so these CPU times do not establish device FPS improvement.
+  Hardware GPU unavailable in preview; shader throughput and device FPS still
+  need validation on real hardware. Runtime diagnostics expose actual FPS
+  and asynchronous GPU timer results where supported.
+- Atlas source generator: `node scripts/bake-atlases.mjs` (Node + Python Pillow).
