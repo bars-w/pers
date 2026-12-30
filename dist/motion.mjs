@@ -1,3 +1,4 @@
+import {animateOrnament} from './ornaments.mjs';
 import {animateSpecies} from './wild-motion.mjs';
 import {animateLead} from './choreography.mjs';
 const {sin,cos,PI}=Math, clamp=x=>Math.max(0,Math.min(x,1));
@@ -15,6 +16,7 @@ export function moveFor(b,index){
 export const melee=new Set(['punch','slash','pounce','slam','claw']);
 export function animateCreature(root,t,{pose='idle',phase:p=0,active=false,travel=0,stunned=false,loop=false}={}){
  const {head,waist,body,arms,hands,legs,boots,ears,eyes,skirts,tails,streamers,wings,D}=root.userData.rig;
+ if(root.userData.rig.starArc)animateOrnament(root.userData.rig,t,pose,p,loop);
  if(D.look)return animateSpecies(root.userData.rig,t,{pose,p,active,travel,stunned,loop});
  if(D.frame!=null)return animateLead(root.userData.rig,t,{pose,phase:p,active,travel,stunned,loop});
  const seed=D.id*1.41,beat=t*(D.big?2.54:D.small?3.77:3.03)+seed,breathe=sin(beat),idle=sin(beat*.41),live=active?1.38:1;

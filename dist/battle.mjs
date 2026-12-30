@@ -6,6 +6,7 @@ function makeUnit(b,side,slot,level,ranks=[1,1,1,1],stars=0,stats=null){
 }
 export function createBattle(s,mode='campaign',rng=Math.random){
  let p=s.team.map((id,i)=>makeUnit(getBeast(id),0,i,s.owned[id].level,s.owned[id].ranks,s.owned[id].stars||0,effectiveStats(s,id)));
+ for(const u of p)u.style=s.sky?.heroes[u.b.id]?.style??'classic';
  let level=mode!=='campaign'?Math.max(1,Math.round(p.reduce((a,b)=>a+b.level,0)/4)):Math.min(15,1+Math.floor((s.stage-1)/2));
  let maxRarity=mode==='campaign'?Math.min(3,Math.floor((s.stage-1)/5)):Math.min(3,Math.floor(s.trophies/160)+1);
  let pool=ROSTER.filter(b=>b.rarity<=maxRarity),enemy=[];

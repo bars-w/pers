@@ -121,6 +121,7 @@ export function effects(S,now,t,p,floorOnly=false){
   }
  }
  if(floorOnly)return;
+ for(const m of models)if(m.style&&m.style!=='classic'&&m.m.visible&&!m.dead)mantle(S,m,t);
  // Spatial lanterns pulse softly; the near and far lights use projected positions.
  if(!low&&S.mode==='battle'&&S.lanterns){
   let lights=S.gpuFloor?c:l;lights.save();lights.globalCompositeOperation='lighter';
@@ -149,6 +150,7 @@ export function effects(S,now,t,p,floorOnly=false){
   // Reserve foreground for the moving weapon when inspecting a single hero.
   // Large area spells are projected onto the effects canvas behind the actor.
   const inspecting=S.mode==='single',targetLayer=inspecting?l:c;
+  if(!S.reduced)windup(targetLayer,q,a,r,color,p);
   signature(targetLayer,S,q,t,p,r,a,b);
   if(!inspecting&&melee.has(q.pose)&&p>.31&&p<.72){
    let x=sat((p-.31)/.41),n=Math.sin(x*PI),sp=q.actor.b.species;
@@ -186,7 +188,9 @@ export function effects(S,now,t,p,floorOnly=false){
    }
   }
  }
- for(let ev of S.hits){let a=S.point(ev.r.base,1.192);stamp(c,a.x,a.y,r,ev.color,(now-ev.start)/ev.duration,ev.type)}
+ for(let ev of S.hits){let a=S.point(ev.r.base,1.192);const u=sat((now-ev.start)/ev.duration);
+  stamp(c,a.x,a.y,r,ev.color,u,ev.type);
+  if(!S.reduced)fracture(c,a,r,ev,u)}
  c.restore()
 }
 
@@ -262,4 +266,103 @@ function signature(c,S,q,t,p,r,a,b){
   c.beginPath();c.moveTo(b.x+.76*r,b.y-.85*r);c.lineTo(b.x+.13*r,b.y-.15*r);c.lineTo(b.x+.3*r,b.y-.19*r);c.lineTo(b.x-.57*r,b.y+.49*r);c.stroke()
  }
  c.restore()
+}
+
+// Projected decorations share the rig's position even during a jump. In the
+// atlas renderer the crescent and stones replace the full geometry.
+function star(c,x,y,size,color){
+ c.beginPath();c.moveTo(x,y-size);
+ c.quadraticCurveTo(x,y,x+size*.74,y);c.quadraticCurveTo(x,y,x,y+size);
+ c.quadraticCurveTo(x,y,x-size*.74,y);c.quadraticCurveTo(x,y,x,y-size);
+ c.fillStyle=color;c.fill();
+}
+function mantle(S,m,t){
+ const eclipse=m.style==='eclipse', tint=eclipse?'#f480ff':'#54ffe2', edge=eclipse?'#ffd267':'#c3fff4';
+ const preview=S.mode==='single',sprite=S.soft&&!S.cpuPreview;
+ const c=preview||sprite?S.floor:S.fg;
+ const a=S.point(m.m.position,1.58), foot=S.point(m.m.position);
+ const radius=Math.abs(foot.y-a.y)*.65*(preview?1.15:m.fit||1);
+ if(radius<2)return;
+ c.save();c.translate(a.x,a.y);
+ if(sprite){
+  const k=1+.027*sin(t*3);
+  c.save();c.scale(k,k);c.rotate(.12*sin(t*2));
+  for(let sign of [-1,1]){
+   c.save();c.scale(sign,1);
+   const length=eclipse?1:3;
+   for(let j=0;j<length;j++){
+    const u=-PI*.50+j*.65,v=eclipse?.62:u+.57;
+    arc(c,0,0,radius,'#542549',3.3,1,u,v);
+    arc(c,0,0,radius,edge,2,1,u,v);
+    arc(c,0,0,radius*.92,tint,1,1,u,v);
+   }
+   const x=radius*(.99+.08*sin(t*3+sign));
+   c.beginPath();c.moveTo(radius,0);c.lineTo(x,radius*.39);c.strokeStyle=edge;c.stroke();
+   star(c,x,radius*.39,radius*.22,tint);c.restore();
+  }
+  star(c,0,-radius,radius*.25,tint);c.restore();
+ }
+ if(!S.reduced){
+  c.globalCompositeOperation='lighter';
+  const n=preview?11:4;
+  for(let i=0;i<n;i++){
+   const k=fract(i*.618+t*.45),angle=i*2.39+t*.42;
+   const scale=radius*(.93+.55*k),x=cos(angle)*scale,y=sin(angle)*scale;
+   c.globalAlpha=sin(PI*k)**2*.83;
+   star(c,x,y,Math.max(2,radius*(.032+.043*k)),i%2?tint:edge);
+  }
+ }
+ c.restore();
+}
+// The wind-up shows who is about to act. The motif depends on the role,
+// with support petals, a guard hexagon, control orbs or a trio of blades.
+function windup(c,q,a,r,color,p){
+ const u=sat(p/.44),amp=sin(u*PI),role=q.actor.b.role;
+ if(amp<.02)return;
+ c.save();c.translate(a.x,a.y);c.rotate(u*(role==='tank'?.27:1.55));
+ c.globalAlpha=.87*amp;
+ const d=r*(.48-.12*u)*(q.ult?1.21:1);
+ const n=role==='support'?5:role==='tank'?6:role==='control'?4:3;
+ for(let i=0;i<n;i++){
+  c.rotate(tau/n);c.beginPath();
+  if(role==='support'){
+   c.ellipse(d,0,d*.22,d*.081,.55,0,tau);
+  }else if(role==='tank'){
+   c.moveTo(d*.86,-d*.43);c.lineTo(d*.86,d*.43);
+  }else if(role==='control'){
+   arc(c,d,0,d*.113,'#fff9df',1.3);
+   c.beginPath();c.arc(0,0,d,.2,1.37);
+  }else{
+   c.moveTo(d*.6,-.68*d);c.quadraticCurveTo(d*1.07,-.32*d,d,.36*d);
+   c.lineTo(d*1.08,.12*d);
+  }
+  c.strokeStyle=color;c.lineWidth=Math.max(1.5,d*.046);c.stroke();
+  star(c,d,0,d*(.07+.047*amp),'#fff9ce');
+ }
+ c.restore();
+}
+function fracture(c,a,r,hit,p){
+ const guard=hit.absorbed>0;
+ if(p>=.81||!(guard||hit.crit||hit.weak))return;
+ const u=sat(p/.81),k=1-(1-u)**3;
+ c.save();c.translate(a.x,a.y);
+ c.globalAlpha=1-u*u;
+ if(guard){
+  const d=r*(.3+.16*k);
+  for(let i=0;i<6;i++){
+   c.rotate(PI/3);c.beginPath();c.moveTo(d,-.52*d);
+   c.lineTo(d,.4*d);c.lineTo(.79*d,.17*d);
+   c.strokeStyle='#7becff';c.lineWidth=2;c.stroke();
+  }
+ }
+ if(hit.weak||hit.crit){
+  const n=hit.crit?11:6;
+  for(let i=0;i<n;i++){
+   c.rotate(2.4);
+   const d=r*(.19+.45*k)*(i%2?.72:1);
+   c.beginPath();c.moveTo(d,0);c.lineTo(d-r*.19*(1-u),r*.031);c.lineTo(d*.61,-r*.026);
+   c.fillStyle=i%2?'#fff':hit.crit?'#ff7850':'#ffdf55';c.fill();
+  }
+ }
+ c.restore();
 }

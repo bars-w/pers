@@ -119,6 +119,8 @@ footer{padding-top:10px;font-size:12px}
  nav button{font-size:11px;gap:4px}
  nav img{width:min(32px,11dvh)}
 }
+#outfit{pointer-events:auto;font:bold 13px system-ui;color:#ffe4a8;background:#211429df;min-width:0;width:124px;margin-top:8px;min-height:32px;padding:4px 8px;border-color:#efbf7377}
+@media(max-width:820px),(max-height:590px){header small{display:none}#outfit{width:109px;font-size:12px;margin-top:4px}}
 </style>
 <main>
 <aside>
@@ -132,7 +134,10 @@ footer{padding-top:10px;font-size:12px}
 <footer>Потяните модель, чтобы повернуть её. Колесо мыши меняет масштаб. Передвиньте ползунок, чтобы рассмотреть отдельную позу.</footer>
 </aside>
 <section>
-<header><h1>Искра</h1><small>Потяните для поворота</small></header>
+<header><h1>Искра</h1><small>Потяните для поворота</small>
+<select id="outfit" aria-label="Примерить образ">
+<option value="classic">Классика</option><option value="jade">Нефрит</option><option value="eclipse">Затмение</option>
+</select></header>
 <button id="spar" aria-pressed="false">Поединок</button>
 <button id="hold" hidden>Момент удара</button>
 <button id="character" aria-pressed="false">Характер</button>
@@ -169,6 +174,15 @@ const signature=Object.fromEntries(ROSTER.map(b=>[b.id,profiles[b.id]?.action??[
 const signatureIndex=keys.indexOf('signature');
 const faceURL=id=>'./art/faces/'+id+'.webp';
 const models=new Map();
+const params=new URLSearchParams(location.search),outfit=$('#outfit');
+if(['jade','eclipse'].includes(params.get('style')))outfit.value=params.get('style');
+outfit.onchange=()=>{
+ // A preview never changes the saved equipment. Keep the current frame
+ // and camera so the player can compare poses across outfits.
+ const angle=yaw,position=phase,isPaused=paused,zoomLevel=scale,viewPitch=pitch;
+ load(id);yaw=angle;phase=position;pause(isPaused);scale=zoomLevel;pitch=viewPitch;
+ range.valueAsNumber=position*1000;dirty=true;
+};
 const nav=ROSTER.map(b=>{
  const button=document.createElement('button');
  button.dataset.id=b.id;
@@ -192,14 +206,15 @@ ground.style.pointerEvents='none';ground.hidden=true;
 stage.append(ground,canvas,halo);
 art.onload=()=>{dirty=true};art.src='./art/court.webp';
 let opponent=null;
-function rig(i){
- let m=models.get(i);
- if(m)models.delete(i);
+function rig(i,style='classic'){
+ const modelKey=i+'-'+style;
+ let m=models.get(modelKey);
+ if(m)models.delete(modelKey);
  else{
-  m=makeCreature(getBeast(i),{lod:gpu?2:1});
+  m=makeCreature(getBeast(i),{lod:gpu?2:1,style});
   if(gpu)m=batchRig(m);
  }
- models.set(i,m);
+ models.set(modelKey,m);
  // A full tour on a phone must not keep twenty high-detail meshes resident.
  if(models.size>4){
   const [key,old]=models.entries().next().value;
@@ -255,7 +270,7 @@ function load(i){
  if(model)scene.remove(model);
  id=i;
  const wasDuel=!!opponent,move=motion.selectedIndex,wasClose=closeup;
- model=rig(i);reset();scene.add(model);
+ model=rig(i,outfit.value);reset();scene.add(model);
  const index=ROSTER.findIndex(b=>b.id===id);
  nav.forEach((b,n)=>b.setAttribute('aria-pressed',String(n===index)));
  nav[index].scrollIntoView({block:'nearest',inline:'nearest'});
@@ -366,7 +381,7 @@ function tick(time){
   v.project(camera);return {x:(.5+.5*v.x)*halo.width,y:(.5-.5*v.y)*halo.height};
  },phase*duration,index>=1&&index<=6?phase:0,trail);
 }
-const start=Number(location.hash.slice(1));
+const start=Number(location.hash.slice(1)||params.get('hero'));
 load(getBeast(start)?start:0);
 $('#character').click();resize();new ResizeObserver(resize).observe(stage);requestAnimationFrame(tick);
 </script>

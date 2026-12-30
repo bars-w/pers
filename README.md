@@ -4,6 +4,14 @@ Original local-first browser game. No mandatory backend, subscription, analytics
 ## Run
 Serve the `dist/` directory on any static HTTPS web host. Locally run `python3 -m http.server 8080 --directory dist` and open http://localhost:8080. The optional service worker caches the client after the first visit so it can also load offline. No build step, CDN, or npm install required.
 
+## Constellations (v16)
+
+[Russian guide and payment integration](design/build-v16/README.md) · [Jade](design/build-v16/jade.jpg) · [Eclipse](design/build-v16/eclipse.jpg) · [Offline 3D viewer](design/build-v16/showroom.html)
+
+Open **Созвездия** in the city to inspect all 20 heroes, try the two new outfits, collect permanent bond rewards and track weekly objectives. Finishing a battle awards bond points to the whole party. The new store and season pass fit the main controls on one screen. Gold and Diamond also unlock the current week's earned bonus prizes. Real payment and ad integrations are optional and disabled by default.
+
+Run the additional suites with `node tests/festival-v16.mjs`, `node tests/ornaments-v16.mjs` and `python3 tests/frames-v15.py`. The [guide](design/build-v16/README.md) includes the optional Chromium tests and art build commands.
+
 ## Twenty playable heroes (v15)
 
 [Compare portraits](design/build-v15/comparison.jpg) · [Compare motion](design/build-v15/comparison.mp4) · [Portraits](design/build-v15/portraits.jpg) · [3D viewer](design/build-v15/showroom.html) · [Lineup](design/build-v15/roster.jpg) · [Silhouettes](design/build-v15/silhouettes.png) · [Arena](design/build-v15/arena.jpg) · [Motion reel](design/build-v15/heroes.mp4) · [Blender project](design/build-v15/BeastBreak.blend) · [Collection](design/build-v15/collection.jpg) · [Roadmap in Russian](design/plan.md)

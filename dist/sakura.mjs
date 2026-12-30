@@ -20,7 +20,8 @@ export function home(s){
    <i class="crest ${c.type}"></i><b>${time}</b></button>`;
  };
  const questReady=!s.daily.claimed||M.DAILY_QUESTS.some(q=>!s.daily.rewards.includes(q.id)&&(s.daily.counters[q.id]||0)>=q.target);
- const passReady=s.season.free.length<Math.min(40,Math.floor(s.season.xp/120));
+ const passReady=[0,1,2].some(t=>t<=s.season.tier&&s.season[M.passKey(t)].length<Math.min(40,Math.floor(s.season.xp/120)))||
+   Math.floor((s.season.xp-4800)/240)>s.season.bonusClaimed;
  return `<div class="city"><div class="art-layer"></div>
  <button class="meet-hero" data-act="detail" data-id="0" aria-label="Рассмотреть Искру в 3D"></button>
  <div class="petals" aria-hidden="true">${Array.from({length:15},(_,i)=>`<i style="left:${i*7.7%112-14}%;animation-delay:-${i*7.7}s;animation-duration:${8+i%6*1.6}s;--s:${.5+i%5*.23}"></i>`).join('')}</div>

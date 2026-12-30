@@ -1,3 +1,4 @@
+import {ornament} from './ornaments.mjs';
 import {frameFor,profiles} from './cast.mjs';
 import {sculptSpecies} from './bestiary.mjs';
 import shadows from './art/costume-shading.mjs';
@@ -247,7 +248,7 @@ function appendages(r,D){
   else O(tail,cheek,0,.013,-.156,.137,.148,.156);
  }
 }
-export function makeCreature(b,{detail=false,lod=detail?2:1}={}){
+export function makeCreature(b,{detail=false,lod=detail?2:1,style="classic"}={}){
  meshDetail(lod);
  const root=new T.Group(),waist=J(root,0,.755,0),body=J(waist),head=J(body,0,.988,0);
  const D=spec(b),r={waist,body,head,arms:[],hands:[],legs:[],boots:[],wings:[],ears:[],tails:[],eyes:[],skirts:[],streamers:[],ties:[],D};
@@ -267,6 +268,7 @@ export function makeCreature(b,{detail=false,lod=detail?2:1}={}){
  r.ears.forEach(e=>e.userData.rest=e.rotation.z);
  meshDetail(0);bake(root);
  if(D.frame!=null){attachWeights(r);costumeShadows(root,D.id,lod)}
+ if(style==="eclipse"||style==="jade")ornament(root,style,lod);
  return root
 }
 export {animateCreature} from './motion.mjs';

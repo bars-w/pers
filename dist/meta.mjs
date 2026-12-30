@@ -1,3 +1,4 @@
+import * as Star from './starlight.mjs';
 import * as X from './systems.mjs';
 import {ROSTER,getBeast,knownBeastId,savedRole,QUESTS,ELEMENTS} from './data.mjs';
 export const SAVE_KEY='beastbreak:v1';
@@ -46,7 +47,7 @@ function seasonState(now=Date.now()){let i=seasonInfo(now);return {id:i.id,xp:0,
 function eventState(now=Date.now()){return {id:eventInfo(now).id,points:0,battles:0,wins:0,claimed:[],ticketsDate:dateKey(now),tickets:5,exchange:{}};}
 export function defaults(now=Date.now()){
  let owned=Object.fromEntries([0,1,2,3,4,5,6,7].map(i=>[i,unitDefault()])),cardBook=Object.fromEntries([0,1,2,3,4,5,6,7].map(i=>[i,24]));
- return {version:3,insight:40,marks:60,extra:X.createExtended(now),gold:4200,gems:220,essence:85,dust:150,keys:2,honor:0,eventCoins:0,tickets:5,xp:0,trophies:0,peakTrophies:0,wins:0,battles:0,stage:1,team:[0,1,2,3],owned,cardBook,wildcards:[20,8,0,0],runes:[],chests:[],reserve:{},accountClaims:[],roadClaims:[],collectionClaims:[],
+ return {version:3,sky:Star.newSky(weekKey(now),dateKey(now)),insight:40,marks:60,extra:X.createExtended(now),gold:4200,gems:220,essence:85,dust:150,keys:2,honor:0,eventCoins:0,tickets:5,xp:0,trophies:0,peakTrophies:0,wins:0,battles:0,stage:1,team:[0,1,2,3],owned,cardBook,wildcards:[20,8,0,0],runes:[],chests:[],reserve:{},accountClaims:[],roadClaims:[],collectionClaims:[],
  daily:{date:dateKey(now),claimed:false,counters:{},rewards:[],freeChest:false,adCount:0,exchange:{}},login:{last:null,day:0,cycle:0},
  weekly:{week:weekKey(now),counters:{},claimed:[],exchange:{}},season:seasonState(now),event:eventState(now),vip:{until:0,last:null},offers:{date:dateKey(now),claimed:[]},
  history:[],achievements:[],pity:{standard:0,premium:0,rune:0},mail:[{id:'welcome-v2',title:'Добро пожаловать на арену',text:'Стартовый набор Академии и сигил мастерства.',bundle:{gold:700,essence:12,chests:{scout:1},runes:[{stat:'atk',rarity:0}],wildcards:[8,4,0,0]},claimed:false,date:now}],transactions:[],purchases:{},receipts:[],settings:{sound:true,quality:'auto'}};
@@ -89,9 +90,13 @@ export function normalizeState(raw,now=Date.now()){
  s.chests=s.chests.filter(c=>c&&CHESTS[c.type]&&typeof c.id==='string').slice(0,5);
  const runeIds=new Set(s.runes.map(r=>r.id)),equipped=new Set();for(let o of Object.values(s.owned))o.runes=o.runes.map((id,i)=>{if(!o.sockets[i]||!runeIds.has(id)||equipped.has(id))return null;equipped.add(id);return id;});
  if(old){s.gold+=900;s.dust+=100;s.keys+=1;s.wildcards=[Math.max(20,s.wildcards[0]),Math.max(8,s.wildcards[1]),s.wildcards[2],s.wildcards[3]];s.mail=base.mail;}
- s.daily={...base.daily,...s.daily};s.weekly={...base.weekly,...s.weekly};s.season={...base.season,...s.season};s.season.tier=Math.max(Number(s.season.tier)||0,s.season.premium?1:0);s.event={...base.event,...s.event};s.offers={...base.offers,...s.offers};s.reserve={...s.reserve};
+ s.daily={...base.daily,...s.daily};s.weekly={...base.weekly,...s.weekly};s.season={...base.season,...s.season};s.season.xp=Math.max(0,Number.isSafeInteger(s.season.xp)?s.season.xp:0);
+ s.season.bonusClaimed=clamp(Math.trunc(Number(s.season.bonusClaimed)||0),0,Math.floor(Math.max(0,s.season.xp-4800)/240));
+ s.season.tier=clamp(Math.trunc(Number(s.season.tier)||0),s.season.premium?1:0,2);
+ for(const key of ['free','paid','diamond'])s.season[key]=[...new Set(Array.isArray(s.season[key])?s.season[key].filter(n=>Number.isInteger(n)&&n>=1&&n<=PASS_LEVELS):[])];
+ s.event={...base.event,...s.event};s.offers={...base.offers,...s.offers};s.reserve={...s.reserve};
  migrateRoster(s,raw);
- X.normalizeExtended(s,now);syncCalendar(s,now);return s;
+ Star.normalizeSky(s,weekKey(now),dateKey(now));X.normalizeExtended(s,now);syncCalendar(s,now);return s;
 }
 export function load(){try{return normalizeState(JSON.parse(localStorage.getItem(SAVE_KEY)||'null'));}catch{return defaults();}}
 export const save=s=>{localStorage.setItem(SAVE_KEY,JSON.stringify(s));};
@@ -99,6 +104,7 @@ export const vipActive=(s,now=Date.now())=>s.vip.until>now;
 function log(s,source,bundle){if(!source)return;s.transactions??=[];s.transactions.unshift({source,date:Date.now(),bundle:JSON.parse(JSON.stringify(bundle||{}))});s.transactions=s.transactions.slice(0,80);}
 export function syncCalendar(s,now=Date.now()){
  const day=dateKey(now),week=weekKey(now),si=seasonInfo(now),ei=eventInfo(now);
+ Star.syncSky(s,week,day,now,mergeBundle);
  if(s.daily.date!==day)s.daily={date:day,claimed:false,counters:{},rewards:[],freeChest:false,adCount:0,exchange:{}};
  if(s.weekly.week!==week)s.weekly={week,counters:{},claimed:[],exchange:{}};
  if(s.offers.date!==day)s.offers={date:day,claimed:[]};
@@ -108,6 +114,8 @@ export function syncCalendar(s,now=Date.now()){
  if(s.season.id!==si.id){
   // Unclaimed, earned rewards are preserved through a mailbox bundle when the season changes.
   if(s.season.id){let bundle={};for(let level=1;level<=PASS_LEVELS;level++)if(s.season.xp>=passThreshold(level))for(let tier=0;tier<=s.season.tier;tier++){let track=passKey(tier);if(!s.season[track]?.includes(level))mergeBundle(bundle,seasonReward(level,tier));}
+   const bonus=bonusRewards(s);
+   if(bonus)mergeBundle(bundle,bonus);
    if(Object.keys(bundle).length)s.mail.unshift({id:'season-end-'+s.season.id,title:'Итоги прошлого сезона',text:'Все заработанные и не забранные награды.',bundle,claimed:false,date:now});
   }s.season=seasonState(now);
  }
@@ -190,12 +198,22 @@ export function seasonReward(i,p=0){let tier=p===true?1:Number(p),n=i;
  if(tier===1)return n%10===0?{chests:{royal:1},gems:45}:n%5===0?{wildcards:[15,10,5,1],keys:1}:n%3===0?{dust:75+n,essence:18}:{gold:370+n*25,gems:n%2===0?8:0};
  return n%10===0?{chests:{legend:1},gems:65}:n%5===0?{wildcards:[10,8,8,3],keys:2}:n%3===0?{runes:[{stat:Object.keys(RUNE_STATS)[n%6],rarity:2}],dust:70}:{gold:600+n*30,essence:14,gems:10};
 }
-export function claimPass(s,i,p=0){syncCalendar(s);let tier=p===true?1:Number(p),key=passKey(tier);if(!key||i<1||i>PASS_LEVELS||s.season.xp<passThreshold(i)||tier>s.season.tier||s.season[key].includes(i))return false;s.season[key].push(i);reward(s,seasonReward(i,tier),'Пропуск '+i+' / '+tier);return true;}
+export function claimPass(s,i,p=0){syncCalendar(s);let tier=p===true?1:Number(p),key=passKey(tier);if(!Number.isInteger(tier)||!key||!Number.isInteger(i)||i<1||i>PASS_LEVELS||s.season.xp<passThreshold(i)||tier>s.season.tier||s.season[key].includes(i))return false;s.season[key].push(i);reward(s,seasonReward(i,tier),'Пропуск '+i+' / '+tier);return true;}
 export function claimAllPass(s){let n=0;for(let i=1;i<=PASS_LEVELS;i++)for(let tier=0;tier<=s.season.tier;tier++)if(claimPass(s,i,tier))n++;return n;}
 export function passPrice(s,tier){return tier===1?260:s.season.tier===1?340:600;}
 export function activatePass(s,tier,paid=false){syncCalendar(s);if(![1,2].includes(tier)||s.season.tier>=tier||!paid&&!pay(s,{gems:passPrice(s,tier)},'Активация пропуска'))return false;s.season.tier=tier;s.season.premium=tier>=1;return true;}
 export const purchasePremium=s=>activatePass(s,1);
-export function claimPassBonus(s){let n=Math.floor(Math.max(0,s.season.xp-passThreshold(PASS_LEVELS))/240);if(n<=s.season.bonusClaimed)return false;s.season.bonusClaimed++;reward(s,{gold:300,essence:8,wildcards:[3,2,0,0]},'Сверхуровень сезона');return true;}
+function bonusRewards(s){
+ const n=Math.floor(Math.max(0,s.season.xp-passThreshold(PASS_LEVELS))/240)-s.season.bonusClaimed;
+ return n>0?{gold:300*n,essence:8*n,wildcards:[3*n,2*n,0,0]}:null;
+}
+export function claimPassBonus(s){
+ syncCalendar(s);
+ const loot=bonusRewards(s);
+ if(!loot)return false;
+ s.season.bonusClaimed=Math.floor((s.season.xp-passThreshold(PASS_LEVELS))/240);
+ return reward(s,loot,'Сверхуровни сезона');
+}
 const choose=(arr,rng)=>arr[Math.min(arr.length-1,Math.floor(rng()*arr.length))];
 function randomCardBundle(rarity,qty,rng){let b=choose(ROSTER.filter(b=>b.rarity===rarity&&!EVENT_EXCLUSIVE.includes(b.id)),rng);return {cards:{[b.id]:qty}};}
 export function rollLoot(type,rng=Math.random){
@@ -218,6 +236,47 @@ export const EVENT_ROAD=[30,60,100,150,210,280,360,450,560,700].map((points,i)=>
 export function claimEvent(s,points){syncCalendar(s);let q=EVENT_ROAD.find(x=>x.points===points);if(!q||s.event.points<points||s.event.claimed.includes(points))return false;s.event.claimed.push(points);reward(s,q.bundle,'Этап события '+points);if(points===700)reward(s,{beasts:[eventInfo().featured.id]},'Главный приз события');return true;}
 export function buyFeatured(s){syncCalendar(s);const b=eventInfo().featured;if(s.event.exchange.featured||!pay(s,{eventCoins:320},'Главный зверёк события'))return false;s.event.exchange.featured=1;grantBeast(s,b.id);return true;}
 export function buyTickets(s){syncCalendar(s);if(s.tickets>=12||!pay(s,{gems:35},'Билеты события'))return false;reward(s,{tickets:3},'3 билета');return true;}
+export function claimBond(s,id,n){
+ const row=s.sky.heroes[id];
+ if(!s.owned[id]||!row||!Star.readyBonds(s,id).includes(n))return false;
+ row.taken.push(n);
+ return reward(s,Star.bondLoot(id,n),'Путь героя · '+getBeast(id).name+' · '+n);
+}
+export function claimAllBonds(s){
+ const pending=Star.pendingBonds(s);
+ if(!pending.length)return false;
+ const bundle={},jade=[];
+ for(const {id,n} of pending){
+  s.sky.heroes[id].taken.push(n);
+  if(n===75)jade.push(id);
+  mergeBundle(bundle,Star.bondLoot(id,n));
+ }
+ reward(s,bundle,'Путь героя · все награды');
+ return {bundle,jade};
+}
+export function claimStars(s,now=Date.now()){
+ syncCalendar(s,now);
+ const rows=Star.unclaimed(s);
+ if(!rows.length)return false;
+ const bundle={};
+ for(const {track,n,loot} of rows){
+   s.sky.tour[track].push(n);
+   mergeBundle(bundle,loot);
+ }
+ return reward(s,bundle,'Звёздная неделя');
+}
+export function unlockEclipse(s){
+ if(s.sky.eclipse||!pay(s,{gems:Star.COST},'Коллекция «Затмение»'))return false;
+ s.sky.eclipse=true;
+ return true;
+}
+export function forfeit(s,mode,round){
+ syncCalendar(s);
+ s.battles++;
+ if(mode==='arena')s.trophies=Math.max(0,s.trophies-12);
+ s.history.unshift({won:false,forfeit:true,mode,round,date:Date.now(),reward:{},bonusClaimed:true});
+ s.history.length=Math.min(30,s.history.length);
+}
 export function settle(s,won,mode,round){
  syncCalendar(s);s.battles++;track(s,'play');if(mode==='arena')track(s,'arena');if(mode==='event')track(s,'event');
  if(won){s.wins++;track(s,'wins');if(mode==='campaign')s.stage++;else if(mode==='arena')s.trophies+=38;else if(mode==='event')s.trophies+=0;}else if(mode==='arena')s.trophies=Math.max(0,s.trophies-12);
@@ -228,7 +287,7 @@ export function settle(s,won,mode,round){
  if(mode==='event'){s.event.battles++;if(won)s.event.wins++;s.event.points+=won?35:10;r.eventCoins=won?24:7;}
  if(won&&mode!=='event'){let roll=Math.random(),type=roll<.035?'royal':roll<.24?'veteran':'scout';r.chests={[type]:1};}
  if(won&&s.battles%5===0)r.wildcards=[10,4,1,0];
- X.mergeRewards(r,X.battleExtra(s,won,mode,r.gold));reward(s,r,'Награда за '+(won?'победу':'бой'));s.history.unshift({won,mode,round,date:Date.now(),reward:r,bonusClaimed:false});s.history=s.history.slice(0,30);return r;
+ X.mergeRewards(r,X.battleExtra(s,won,mode,r.gold));reward(s,r,'Награда за '+(won?'победу':'бой'));s.history.unshift({won,mode,round,date:Date.now(),reward:r,sky:Star.earnBonds(s,won,mode),bonusClaimed:false});s.history=s.history.slice(0,30);return r;
 }
 export function offers(s){syncCalendar(s);let seed=Number(dateKey().replaceAll('-',''));return [1,2,3].map((r,i)=>{let pool=ROSTER.filter(b=>b.rarity===r&&!EVENT_EXCLUSIVE.includes(b.id)),b=pool[(seed*(i+3)+i*7)%pool.length];return {b,cost:[65,105,175][i],claimed:s.offers.claimed.includes(b.id)};});}
 export function buyOffer(s,id){let o=offers(s).find(x=>x.b.id===id);if(!o||o.claimed||!pay(s,{gems:o.cost},'Зверёк дня'))return false;s.offers.claimed.push(id);grantBeast(s,id);return true;}
@@ -250,22 +309,84 @@ export const MARKETS=[
 export function marketStock(s,item){syncCalendar(s);let counter=item.tab==='daily'?s.daily.exchange:item.tab==='event'?s.event.exchange:s.weekly.exchange;return Math.max(0,item.limit-(counter[item.id]||0));}
 export function buyMarket(s,id){let item=MARKETS.find(x=>x.id===id);if(!item||marketStock(s,item)<=0||!pay(s,item.cost,item.name))return false;let counter=item.tab==='daily'?s.daily.exchange:item.tab==='event'?s.event.exchange:s.weekly.exchange;counter[id]=(counter[id]||0)+1;reward(s,item.bundle,item.name);return true;}
 export const PRODUCTS=[
+ {sku:Star.STYLE_SKU,name:'Образы «Затмение»',kind:'cosmetic',single:true},
  {sku:'starter_bundle',name:'Призыв новичка',tag:'1 раз',kind:'bundle',single:true,bundle:{gems:160,gold:3500,essence:60,chests:{royal:1},wildcards:[30,12,5,0]}},
  {sku:'growth_bundle',name:'Большой набор развития',tag:'Набор',kind:'bundle',bundle:{gems:320,gold:6500,essence:100,dust:400,chests:{royal:1,legend:1}}},
  {sku:'gems_300',name:'300 кристаллов',kind:'currency',bundle:{gems:300}},{sku:'gems_1000',name:'1 000 кристаллов',kind:'currency',bundle:{gems:1000}},{sku:'gems_2500',name:'2 500 кристаллов',kind:'currency',bundle:{gems:2500}},{sku:'gems_6000',name:'6 000 кристаллов',kind:'currency',bundle:{gems:6000}},
  {sku:'keeper_bundle',name:'Контракты хранителей',kind:'bundle',bundle:{insight:170,keeperFragments:{tide:30,grove:40},gold:1500}},{sku:'sanctuary_pack',name:'Основание святилища',kind:'bundle',bundle:{marks:250,gold:2500,insight:60,chests:{royal:1}}},{sku:'choice_legend',name:'Легендарный контракт выбора',kind:'bundle',bundle:{choice:[3],gems:100,wildcards:[0,0,10,10]}},{sku:'event_pass',name:'Пропуск Кубка',kind:'eventpass'},{sku:'growth_fund',name:'Фонд развития',kind:'fund',single:true},{sku:'pass_gold',name:'Золотой пропуск',kind:'pass',tier:1},{sku:'pass_diamond',name:'Алмазный пропуск',kind:'pass',tier:2},{sku:'pass_upgrade',name:'Улучшение до Алмазного',kind:'pass',tier:2},{sku:'vip_30',name:'Клуб укротителей · 30 дней',kind:'vip'}
 ];
-export function applyEntitlement(s,verified){let p=PRODUCTS.find(x=>x.sku===verified.sku);if(!p||!verified.id||s.receipts.includes(verified.id)||p.single&&s.purchases[p.sku])return false;
- if(p.kind==='pass'){if(p.sku==='pass_upgrade'&&s.season.tier<1||!activatePass(s,p.tier,true))return false;}else if(p.kind==='vip')activateVip(s,true);else if(p.kind==='eventpass'){if(!X.activateEventPass(s,true))return false;}else if(p.kind==='fund'){if(!X.activateFund(s,true))return false;}else reward(s,p.bundle,'Покупка '+p.name);
- s.receipts.push(verified.id);s.purchases[p.sku]=(s.purchases[p.sku]||0)+1;return true;
+function receiptId(raw){
+ if(Number.isSafeInteger(raw)&&raw>0)return String(raw);
+ return typeof raw==='string'?raw.trim():'';
+}
+function available(s,p){
+ if(!p||p.single&&s.purchases[p.sku])return false;
+ switch(p.kind){
+  case 'cosmetic':return !s.sky.eclipse;
+  case 'pass':return p.sku==='pass_upgrade'?s.season.tier===1:s.season.tier===0;
+  case 'eventpass':return !s.extra.eventPass.premium;
+  case 'fund':return !s.extra.fund.premium;
+  default:return true;
+ }
+}
+export function applyEntitlement(s,verified){
+ const p=PRODUCTS.find(x=>x.sku===verified?.sku), id=receiptId(verified?.id);
+ if(!id||s.receipts.some(old=>receiptId(old)===id)||!available(s,p))return false;
+ switch(p.kind){
+  case 'cosmetic':s.sky.eclipse=true;log(s,p.name,{});break;
+  case 'pass':if(!activatePass(s,p.tier,true))return false;break;
+  case 'vip':activateVip(s,true);break;
+  case 'eventpass':if(!X.activateEventPass(s,true))return false;break;
+  case 'fund':if(!X.activateFund(s,true))return false;break;
+  default:reward(s,p.bundle,'Покупка '+p.name);
+ }
+ s.receipts.push(id);s.purchases[p.sku]=(s.purchases[p.sku]||0)+1;
+ return true;
 }
 export const AD_REWARDS={gold:{gold:180},dust:{dust:45},ticket:{tickets:1},chest:{chests:{scout:1}}};
 export class PlatformAdapter{
- constructor(bridge=null){this.bridge=bridge;this.pending=new Set();}
- get supportsPayments(){return !!this.bridge?.purchase&&!!this.bridge?.verifyReceipt;}
- get supportsAds(){return !!this.bridge?.rewardedAd;}
- async purchase(s,sku){let p=PRODUCTS.find(x=>x.sku===sku);syncCalendar(s);if(!p||p.single&&s.purchases[sku]||p.kind==='pass'&&(s.season.tier>=p.tier||sku==='pass_upgrade'&&s.season.tier!==1)||p.kind==='eventpass'&&s.extra.eventPass.premium||p.kind==='fund'&&s.extra.fund.premium||this.pending.has(sku))return false;if(!this.supportsPayments)throw Error('Платёжная площадка не подключена');this.pending.add(sku);
- try{const receipt=await this.bridge.purchase(sku);const verified=await this.bridge.verifyReceipt(receipt);if(!verified?.id||verified.sku!==sku)return false;return applyEntitlement(s,verified);}finally{this.pending.delete(sku);}
+ constructor(bridge=null,persist=null){this.bridge=bridge;this.persist=persist;this.pending=new Set();}
+ get supportsPayments(){return typeof this.bridge?.purchase==='function'&&typeof this.bridge?.verifyReceipt==='function';}
+ get supportsRestore(){return typeof this.bridge?.getPendingPurchases==='function'&&typeof this.bridge?.verifyReceipt==='function'&&!!this.persist;}
+ get supportsAds(){return typeof this.bridge?.rewardedAd==='function';}
+ async deliver(s,receipt,sku){
+  const verified=await this.bridge.verifyReceipt(receipt);
+  const id=receiptId(verified?.id);
+  if(!id||sku&&verified.sku!==sku||!PRODUCTS.some(p=>p.sku===verified.sku))return false;
+  const duplicate=s.receipts.some(x=>receiptId(x)===id);
+  if(!duplicate){
+   // Persist the grant and receipt together. A failed write must be retryable.
+   const next=this.persist?structuredClone(s):s;
+   syncCalendar(next);
+   if(!applyEntitlement(next,verified))return false;
+   if(this.persist){this.persist(next);Object.assign(s,next);}
+  }
+  if(this.persist&&this.bridge.acknowledgePurchase){
+   try{await this.bridge.acknowledgePurchase(receipt);}
+   catch{/* A pending receipt can be acknowledged on the next restore. */}
+  }
+  return !duplicate;
  }
- async rewarded(s,kind='gold'){syncCalendar(s);if(!this.supportsAds)throw Error('Реклама не подключена');if(s.daily.adCount>=5||!AD_REWARDS[kind]||this.pending.has('ad'))return false;this.pending.add('ad');try{if(await this.bridge.rewardedAd(kind)!==true)return false;s.daily.adCount++;reward(s,AD_REWARDS[kind],'Рекламная награда');return true;}finally{this.pending.delete('ad');}}
+ async purchase(s,sku){
+  syncCalendar(s);
+  if(this.pending.size||!available(s,PRODUCTS.find(x=>x.sku===sku)))return false;
+  if(!this.supportsPayments)throw Error('Платёжная площадка не подключена');
+  this.pending.add(sku);
+  try{
+   const receipt=await this.bridge.purchase(sku);
+   return receipt!=null&&await this.deliver(s,receipt,sku);
+  }finally{this.pending.delete(sku);}
+ }
+ async restore(s){
+  if(!this.supportsRestore||this.pending.size)return 0;
+  this.pending.add('restore');
+  try{
+   let count=0;
+   for(const receipt of await this.bridge.getPendingPurchases()){
+    if(await this.deliver(s,receipt))count++;
+   }
+   return count;
+  }finally{this.pending.delete('restore');}
+ }
+ async rewarded(s,kind='gold'){syncCalendar(s);if(!this.supportsAds)throw Error('Реклама не подключена');if(s.daily.adCount>=5||!AD_REWARDS[kind]||this.pending.size)return false;this.pending.add('ad');try{if(await this.bridge.rewardedAd(kind)!==true)return false;s.daily.adCount++;reward(s,AD_REWARDS[kind],'Рекламная награда');return true;}finally{this.pending.delete('ad');}}
 }

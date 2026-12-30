@@ -29,3 +29,15 @@ for path in sheets:
 assert not errors, (len(errors), errors[:12])
 assert count == 10800
 print(f'{count} complete frames on {len(sheets)} sheets')
+
+outfits = re.findall(r'"\./(art/wardrobe/[0-9]+\.webp)"', (dist / 'sw.js').read_text())
+assert len(outfits) == len(set(outfits)) == 20
+for path in outfits:
+    with Image.open(dist / path) as sheet:
+        assert sheet.size == (168 * 12, 198 * 2), path
+        alpha = sheet.getchannel('A')
+    for i in range(24):
+        x, y = (i % 12) * 168, (i // 12) * 198
+        bounds = alpha.crop((x, y, x + 168, y + 198)).getbbox()
+        assert bounds and min(bounds[0], bounds[1], 168-bounds[2], 198-bounds[3]) > 0, (path, i, bounds)
+print('480 complete wardrobe frames on 20 sheets')

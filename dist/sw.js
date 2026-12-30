@@ -1,7 +1,33 @@
-const CACHE='beastbreak-v15.0.0';
+const CACHE='beastbreak-v16.0.0';
 const FILES=[
  "./",
  "./app.mjs",
+ "./festival.css",
+ "./festival-ui.mjs",
+ "./reward-ui.mjs",
+ "./starlight.mjs",
+ "./ornaments.mjs",
+ "./art/eclipse.webp",
+ "./art/wardrobe/0.webp",
+ "./art/wardrobe/1.webp",
+ "./art/wardrobe/14.webp",
+ "./art/wardrobe/17.webp",
+ "./art/wardrobe/2.webp",
+ "./art/wardrobe/20.webp",
+ "./art/wardrobe/22.webp",
+ "./art/wardrobe/28.webp",
+ "./art/wardrobe/3.webp",
+ "./art/wardrobe/33.webp",
+ "./art/wardrobe/36.webp",
+ "./art/wardrobe/4.webp",
+ "./art/wardrobe/40.webp",
+ "./art/wardrobe/45.webp",
+ "./art/wardrobe/5.webp",
+ "./art/wardrobe/51.webp",
+ "./art/wardrobe/54.webp",
+ "./art/wardrobe/55.webp",
+ "./art/wardrobe/6.webp",
+ "./art/wardrobe/7.webp",
  "./art/stances/0.webp",
  "./art/stances/0-1.webp",
  "./art/stances/0-2.webp",
@@ -230,5 +256,5 @@ self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise
 self.addEventListener('fetch',e=>{
  if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;
  if(new URL(e.request.url).pathname.includes('/art/rigframes/')){e.respondWith(caches.open(CACHE).then(async c=>{let old=await c.match(e.request);if(old)return old;let r=await fetch(e.request);if(r.ok)await c.put(e.request,r.clone());return r}));return;}
- e.respondWith(fetch(e.request).catch(()=>caches.match(e.request).then(r=>r||new Response('Offline',{status:503}))));
+ e.respondWith(fetch(e.request).catch(()=>caches.match(e.request,{ignoreSearch:new URL(e.request.url).pathname.endsWith('/showroom.html')}).then(r=>r||new Response('Offline',{status:503}))));
 });

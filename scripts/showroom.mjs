@@ -2,7 +2,7 @@
 // Use an import map to keep Three.js and its shared classes singletons.
 import {readFileSync,writeFileSync} from 'node:fs';
 const read=(path,enc='utf8')=>readFileSync(new URL('../dist/'+path,import.meta.url),enc);
-const modules=['vendor/three.core.min.js','vendor/three.module.min.js','sculpt.mjs','cast.mjs','heraldry.mjs','bestiary.mjs','visage.mjs','insignia.mjs','wild-motion.mjs','drape.mjs','silk.mjs','brocade.mjs','relics.mjs','footwork.mjs','duel.mjs','choreography.mjs','motion.mjs',
+const modules=['vendor/three.core.min.js','vendor/three.module.min.js','sculpt.mjs','ornaments.mjs','cast.mjs','heraldry.mjs','bestiary.mjs','visage.mjs','insignia.mjs','wild-motion.mjs','drape.mjs','silk.mjs','brocade.mjs','relics.mjs','footwork.mjs','duel.mjs','choreography.mjs','motion.mjs',
  'art/costume-shading.mjs','portrait-sculpt.mjs','atelier.mjs','creatures.mjs','software.mjs','gpu-rig.mjs','render-runtime.mjs','data.mjs'];
 const imports={};
 for(const module of modules){
@@ -15,4 +15,4 @@ const template=read('showroom.html').replace("const faceURL=id=>'./art/faces/'+i
 const page=template.replace('{"imports":{"bb/":"./"}}',JSON.stringify({imports}))
  .replace(/\.\/art\/(faces\/\d|court)\.webp/g,(_,file)=>'data:image/webp;base64,'+read('art/'+file+'.webp','base64'))
  .replace('Three.js license: ./vendor/THREE-LICENSE',read('vendor/THREE-LICENSE'));
-writeFileSync(new URL('../design/build-v15/showroom.html',import.meta.url),page);
+writeFileSync(process.argv[2]||new URL('../design/build-v16/showroom.html',import.meta.url),page);

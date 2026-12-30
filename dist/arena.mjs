@@ -17,7 +17,7 @@ function layer(host,cls){let can=document.createElement('canvas');can.className=
 function disposeTree(node){const gs=new Set(),sk=new Set(),ms=new Set();node.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.userData.skeleton)sk.add(o.userData.skeleton);if(o.material?.isMeshBasicMaterial)ms.add(o.material)});for(const g of gs)g.dispose();for(const k of sk)k.dispose();for(const m of ms)m.dispose();node.clear()}
 export class Stage{
  constructor(host,{quality='auto',monitor=false,forceSprites=false}={}){
-  this.host=host;this.scene=new T.Scene();this.world=new T.Group();this.units=new T.Group();
+  this.reduced=!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;this.host=host;this.scene=new T.Scene();this.world=new T.Group();this.units=new T.Group();
   this.camera=new T.PerspectiveCamera(26,1,.1,220);
   this.shadows=new T.Group();this.scene.add(this.world,this.units,this.shadows);
   this.requestedQuality=Object.hasOwn(QUALITY,quality)?quality:'auto';this.quality=this.requestedQuality==='auto'?'balanced':this.requestedQuality;this.meter=new FrameMeter();this.monitor=monitor;this.fxQuality=1;
@@ -96,20 +96,20 @@ export class Stage{
  }
  renderCourt(){
   if(!this.soft)return;
-  // A single, low-resolution raster on a resize, not a readback every attack.
-  const w=Math.min(820,Math.max(1,this.w|0)),h=Math.max(1,Math.round(this.h*w/this.w));
+  // Supersample the static floor only on resize. Smooth thin tile seams.
+  const w=Math.min(1440,Math.max(1,Math.round(this.w*2)),Math.max(1,Math.floor(Math.sqrt(1800000*this.w/this.h)))),h=Math.max(1,Math.round(this.h*w/this.w));
   const c=this.terrain;c.canvas.width=w;c.canvas.height=h;const frame=c.createImageData(w,h);
   raster([this.world],this.camera,w,h,new Uint32Array(frame.data.buffer),new Float32Array(w*h));c.putImageData(frame,0,0);
   this.terrainDirty=false;
  }
  create(b,u){
-  let m,atlas;
+  let m,atlas;const style=u?.style??this.style??'classic';
   if(this.soft&&this.mode==='single'){
-   m=makeCreature(b,{lod:0});this.cpuPreview=true;
+   m=makeCreature(b,{lod:0,style});this.cpuPreview=true;
    this.host.dataset.backend=this.backend='cpu-model';
   }else if(this.soft){m=new T.Group();m.userData.rig={};}
-  else{m=batchRig(makeCreature(b,{detail:this.mode==='single',lod:this.mode==='single'?(this.quality==='low'?0:2):QUALITY[this.quality].lod}),{outline:this.mode==='single'&&this.quality!=='low'});}
-  let rec={m,b,u,id:u?u.id:b.id,rot:this.mode==='single'?angleFor(b.id):-.37,scale:m.scale.x,base:v(),pose:null,atlas,phase:0};
+  else{m=batchRig(makeCreature(b,{style,detail:this.mode==='single',lod:this.mode==='single'?(this.quality==='low'?0:2):QUALITY[this.quality].lod}),{outline:this.mode==='single'&&this.quality!=='low'});}
+  let rec={m,b,u,style,id:u?u.id:b.id,rot:this.mode==='single'?angleFor(b.id):-.37,scale:m.scale.x,base:v(),pose:null,atlas,phase:0};
   this.units.add(m);this.models.push(rec);
   if(!this.soft){
    const shadow=new T.Mesh(new T.PlaneGeometry(2.1,2.1),new T.MeshBasicMaterial({map:this.shadowTexture,transparent:true,depthWrite:false,opacity:.85}));shadow.rotation.x=-PI/2;shadow.renderOrder=2;
@@ -126,22 +126,30 @@ export class Stage{
  diagnostics(){
   return {backend:this.backend,quality:this.quality,...this.meter.stats(),drawCalls:this.renderer.info?.render.calls??0,triangles:this.renderer.info?.render.triangles??0,models:this.models.length,dpr:this.renderer.domElement.width/Math.max(1,this.w||1)}
  }
- showSingle(b,greeting=false){
+ showSingle(b,greeting=false,style='classic'){
+  const same=this.models[0]?.b.id===b.id, angle=this.models[0]?.rot;
+  // Reuse the GL context, canvas, observers and projection when changing outfits.
+  if(this.models.length){
+   disposeTree(this.units);disposeTree(this.shadows);
+   this.models.length=0;this.hits.length=0;this.cast=null;this.dragX=null;this.forceResize=true;
+  }
+  this.style=style;
   this.mode='single';this.floor.canvas.style.display='block';
   const r=this.create(b);
+  if(same)r.rot=angle;
   this.resize();
   if(greeting&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
    Object.assign(r,{pose:'signature',start:performance.now(),duration:2160});
   }
  }
- showBattle(units,accent){this.mode='battle';this.accent=accent;for(let u of units)this.create(u.b,u);this.resize()}
+ showBattle(units,accent){this.mode='battle';this.accent=accent;for(let u of units)this.create(u.b,u);this.resize();this.start=performance.now()}
  attachLabels(map){this.labels=map;this.labelsDirty=true}
  setActive(id,targets=[]){this.active=id;this.targets=targets}
- burst(id,color,type='hit'){
+ burst(id,color,type='hit',event={}){
   let r=this.models.find(x=>x.id===id);if(!r)return;
   let hit=type==='hit'||type==='damage',speed=this.cast?.speed||1;
-  this.hits.push({r,type,color,start:performance.now(),duration:655/speed});
-  if(hit){r.pose='hit';r.start=performance.now();r.duration=471/speed}
+  this.hits.push({r,type,color,crit:event.crit,weak:event.weak,absorbed:event.absorbed,start:performance.now(),duration:655/speed});
+  if(hit){if(!this.soft)r.previous=capturePose(r.m);r.pose='hit';r.start=performance.now();r.duration=471/speed}
  }
  preview(index){
   const r=this.models[0];
@@ -155,6 +163,7 @@ export class Stage{
   let targets=['teamheal','aoe'].includes(skill.type)||index==='burst'?this.models.filter(o=>o.u?.side===target.u?.side&&(!o.u||o.u.hp>0)):[target];
   let start=performance.now();
   this.cast={actor,target,targets,skill,index,pose,ult,start,duration,speed,color:actor.b.e.color,element:actor.b.element};
+  if((!this.soft||this.cpuPreview)&&!actor.previous)actor.previous=capturePose(actor.m);
   Object.assign(actor,{pose,start,duration,atlasKey:index});return duration
  }
  frame(now,t){
@@ -162,7 +171,7 @@ export class Stage{
   if(!this.rest)return;
   let z=spell?clamp((now-spell.start)/spell.duration):0;
   if(spell&&z>=1)this.cast=null;
-  let moving=!!spell&&(!this.soft||this.cpuPreview),updateCamera=moving||this.cameraMoving;this.cameraMoving=moving;
+  let moving=!this.reduced&&!!spell&&(!this.soft||this.cpuPreview),updateCamera=moving||this.cameraMoving;this.cameraMoving=moving;
   if(updateCamera){c.position.copy(this.rest);c.fov=this.fov;
   if(spell&&this.mode==='single'&&(!this.soft||this.cpuPreview)){
    let focus=Math.sin(z*PI)**2;
@@ -179,7 +188,7 @@ export class Stage{
   for(let [i,r] of this.models.entries()){
    let {m,base,u}=r,dead=u&&u.hp<=0;
    let phase=r.pose?clamp((now-r.start)/r.duration):0;
-   if(phase===1){r.pose=null;phase=0}
+   if(phase===1){r.pose=null;r.previous=null;phase=0}
    r.phase=phase;
    m.position.copy(base);m.rotation.y=r.rot;
    if(dead){
@@ -209,10 +218,19 @@ export class Stage{
     m.rotation.y+=Math.sin(phase*PI)*(r.b.id===0?.512:.332);
    }
    if(r.pose==='victory'&&this.portrait)m.rotation.y+=PI*ease(phase/.25);
+   if(u&&!this.reduced){
+    const landing=clamp((now-this.start-45*(u.slot+u.side))/530);
+    if(landing<1){
+      const inPlace=ease(landing),dz=(u.side?-1:1);
+      m.position.z+=dz*.64*(1-inPlace);
+      m.position.y+=.21*Math.sin(landing*PI);
+      m.rotation.y+=dz*.21*(1-inPlace);
+    }
+   }
    if(r.pose==='hit'){let k=Math.sin(phase*PI);m.position.y+=k*.145;m.position.z+=(u?.side?-1:1)*k*.32}
    if(!this.soft||this.cpuPreview)animateCreature(m,t+i*.49,{active:r.id===this.active,pose:r.pose||'idle',phase,travel,stunned:u?.stun>0});
    if(r.previous){
-    const fraction=(now-r.start)/165;
+    const fraction=(now-r.start)/Math.min(r.pose==='hit'?54:126,r.duration*.17);
     if(fraction>=1||r.m!==r.previous.root)r.previous=null;
     else crossfade(r.previous,m,fraction);
    }
@@ -248,7 +266,7 @@ export class Stage{
   const {m,b}=cast.actor,ctx=this.fg;
   const trails=cast.trails??=[[],[]];
   m.userData.rig.weapons.forEach((sword,i)=>{
-   const samples=trails[i];
+   const samples=trails[i]??=[];
    const project=(x,h)=>this.point(sword.localToWorld(v(x,h,0)));
    samples.push({a:project(0,.21),b:project(i?-.236:.236,frameFor(b.id)===0?.896:.687),p});
    while(samples.length>1&&samples[0].p<p-.137)samples.shift();

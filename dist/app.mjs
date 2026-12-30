@@ -1,3 +1,5 @@
+import * as Star from './starlight.mjs';
+import * as Fest from './festival-ui.mjs';
 import {periodFor} from './cast.mjs';
 import * as S from './sakura.mjs';
 import * as X from './systems.mjs';
@@ -11,7 +13,7 @@ import {createBattle,current,getUnit,validSkills,eligible,decide,action,advance}
 let fast=false,s=load(),screen='home',stage=null,stageHost=null,battle=null,selected=null,busy=false,auto=false,sequence=0,roleFilter='all',filter='all',element='all',passPage=0,modalType='',battleDone=false;
 let detailStage=null,progressTab='road',progressPage=0,eventPage=0,forgePage=0,shopTab='featured',questsTab='daily',detailTab='level',detailId=null;
 let keeperSelected=s.extra.activeKeeper,sanctuaryTab='base',eventPassPage=0,fundPage=0,choicePage=0;
-let bridge=new PlatformAdapter(window.BeastBreakPlatform||null);
+let bridge=new PlatformAdapter(window.BeastBreakPlatform||null,save);
 const formatter=new Intl.NumberFormat('ru-RU');
 const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)],fmt=n=>formatter.format(n),level=id=>s.owned[id]?.level||0;
 const icons={gold:'●',gems:'◆',essence:'✦',xp:'⬟'},formatCost=c=>Object.entries(c).map(([k,v])=>'<span style="color:'+({gold:'#ffcf74',gems:'#9decff',essence:'#d7b0ff',xp:'#81f1d8'}[k])+'">'+icons[k]+' '+fmt(v)+'</span>').join(' · ');
@@ -27,26 +29,26 @@ function hydrate(root=document){
  for(let el of root.querySelectorAll('img[data-portrait]:not([src])'))el.src=cachedPortrait(el.dataset.portrait);
 }
 function saveNow(){M.syncCalendar(s);try{save(s)}catch(e){toast('Не удалось сохранить прогресс','error')}wallet();}
-function wallet(){M.syncCalendar(s);['gold','gems','essence'].forEach(k=>$('#'+k).textContent=fmt(s[k]));$('#profileLevel').textContent='Ур. '+playerLevel(s);$('.top-center').textContent=screen==='home'?'':({keeper:'Хранители',trial:'Испытания',progress:'Путь',events:'События',quests:'Задания',fund:'Фонд развития',offers:'Акции',pass:'Боевой пропуск',eventpass:'Пропуск события',collection:'Коллекция',team:'Отряд',shop:'Магазин',vault:'Сундуки',sanctuary:'Святилище',forge:'Кузница',choice:'Контракты'})[screen]||'';}
+function wallet(){M.syncCalendar(s);['gold','gems','essence'].forEach(k=>$('#'+k).textContent=fmt(s[k]));$('#profileLevel').textContent='Ур. '+playerLevel(s);$('.top-center').textContent=screen==='home'?'':({sky:'Созвездия',keeper:'Хранители',trial:'Испытания',progress:'Путь',events:'События',quests:'Задания',fund:'Фонд развития',offers:'Акции',pass:'Боевой пропуск',eventpass:'Пропуск события',collection:'Коллекция',team:'Отряд',shop:'Магазин',vault:'Сундуки',sanctuary:'Святилище',forge:'Кузница',choice:'Контракты'})[screen]||'';}
 function toast(message,error=''){const e=document.createElement('div');e.className='toast '+error;e.textContent=message;$('#toastRoot').append(e);setTimeout(()=>e.remove(),3400);}
 let audioCtx;
 function sound(type='tap'){
  if(!s.settings.sound)return;try{audioCtx||=new (window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume();let oscillator=audioCtx.createOscillator(),gain=audioCtx.createGain(),now=audioCtx.currentTime;oscillator.type=type==='hit'?'triangle':'sine';let f=type==='hit'?180:type==='win'?680:type==='reward'?880:390;oscillator.frequency.setValueAtTime(f,now);oscillator.frequency.exponentialRampToValueAtTime(type==='hit'?55:f*1.6,now+.12);gain.gain.setValueAtTime(.055,now);gain.gain.exponentialRampToValueAtTime(.001,now+.19);oscillator.connect(gain);gain.connect(audioCtx.destination);oscillator.start(now);oscillator.stop(now+.2);oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};}catch{}
 }
 const card=(b,a,x)=>S.rosterCard(s,b,a,x);
-function setStage(host,mode,data,accent){if(!host)return;try{if(!stage||stageHost!==host){if(stage)stage.dispose();stage=new Stage(host,{quality:s.settings.quality,monitor:!!s.settings.monitor});stageHost=host;}stage.pause=false;if(mode==='single')stage.showSingle(data);else stage.showBattle(data,accent);}catch(e){console.error('3D stage',e);stage?.dispose();stage=null;stageHost=null;host.classList.add('no-webgl');host.innerHTML='<div class="home-screen-error">WebGL недоступен. Используйте браузер с аппаратным ускорением.</div>';}}
+function setStage(host,mode,data,accent){if(!host)return;try{if(!stage||stageHost!==host){if(stage)stage.dispose();stage=new Stage(host,{quality:s.settings.quality,monitor:!!s.settings.monitor});stageHost=host;}stage.pause=false;if(mode==='single')stage.showSingle(data,true,accent);else stage.showBattle(data,accent);}catch(e){console.error('3D stage',e);stage?.dispose();stage=null;stageHost=null;host.classList.add('no-webgl');host.innerHTML='<div class="home-screen-error">WebGL недоступен. Используйте браузер с аппаратным ускорением.</div>';}}
 function openScreen(name,force=false){if(screen==='battle'&&!force){modal('Покинуть бой?','<p>Текущий бой будет завершён поражением. Прогресс сохранится.</p><div class="stack"><button class="btn warn full" data-act="retreat" data-navto="'+name+'">Покинуть арену</button><button class="btn full" data-act="close">Продолжить бой</button></div>',true);return;}if(stage){stage.dispose();stage=null;stageHost=null;}screen=name;$('#app').dataset.page=name;document.getElementById(name).scrollTop=0;$$('.screen').forEach(e=>e.classList.toggle('active',e.id===name));
  const tab=({keeper:'collection',forge:'collection',choice:'collection',fund:'shop',offers:'shop',
-   pass:'home',progress:'home',quests:'home',vault:'home',events:'home',trial:'home',eventpass:'home'})[name]||name;
+   sky:'home',pass:'home',progress:'home',quests:'home',vault:'home',events:'home',trial:'home',eventpass:'home'})[name]||name;
  for(const button of $$('.rail .nav')){
   const current=button.dataset.nav===tab;
   button.classList.toggle('active',current);
   if(current)button.setAttribute('aria-current','page');
   else button.removeAttribute('aria-current');
  }
- if(name==='home')renderHome();if(name==='collection')renderCollection();if(name==='team')renderTeam();if(name==='pass')renderPass();if(name==='quests')renderQuests();if(name==='shop')renderShop();if(name==='progress')renderProgress();if(name==='events')renderEvents();if(name==='vault')renderVault();if(name==='forge')renderForge();renderV3(name);document.getElementById('app').classList.toggle('in-battle',name==='battle');wallet();hydrate();}
-function renderHome(){M.syncCalendar(s);$('#home').innerHTML=S.home(s);}
-function renderV3(name){let host=document.getElementById(name),markup='';switch(name){case 'keeper':markup=V.keeperView(s,keeperSelected);break;case 'sanctuary':markup=V.sanctuaryView(s,sanctuaryTab);break;case 'trial':markup=V.trialView(s);break;case 'eventpass':markup=V.eventPassView(s,eventPassPage,bridge);break;case 'fund':markup=V.fundView(s,fundPage);break;case 'offers':markup=V.offerView(s);break;case 'choice':markup=V.choiceInventory(s);break;}if(host&&markup){host.innerHTML=markup;hydrate(host);}}
+ M.syncCalendar(s);if(name==='sky')renderSky();if(name==='pass')passPage=Fest.passPage(s);if(name==='home')renderHome();if(name==='collection')renderCollection();if(name==='team')renderTeam();if(name==='pass')renderPass();if(name==='quests')renderQuests();if(name==='shop')renderShop();if(name==='progress')renderProgress();if(name==='events')renderEvents();if(name==='vault')renderVault();if(name==='forge')renderForge();renderV3(name);document.getElementById('app').classList.toggle('in-battle',name==='battle');wallet();hydrate();}
+function renderHome(){M.syncCalendar(s);$('#home').innerHTML=S.home(s);$('.city').insertAdjacentHTML('beforeend',Fest.cityLink(s));}
+function renderV3(name){let host=document.getElementById(name),markup='';switch(name){case 'keeper':markup=V.keeperView(s,keeperSelected);break;case 'sanctuary':markup=V.sanctuaryView(s,sanctuaryTab);break;case 'trial':markup=V.trialView(s);break;case 'eventpass':markup=V.eventPassView(s,eventPassPage,bridge);break;case 'fund':markup=V.fundView(s,fundPage,bridge);break;case 'offers':markup=V.offerView(s);break;case 'choice':markup=V.choiceInventory(s);break;}if(host&&markup){host.innerHTML=markup;hydrate(host);}}
 function renderCollection(reset=false){
  const host=$('#collection');
  const y=reset?0:host.querySelector('.hero-scroll')?.scrollTop||0;
@@ -62,7 +64,7 @@ function renderTeam(){
  const roles=new Set(party.map(b=>b.role));
  const figures=party.map(b=>`
   <button data-act="detail" data-id="${b.id}" aria-label="Рассмотреть: ${b.name}">
-   <i class="fighter-pose large-strip" style="--pace:${periodFor(b.id)}s;background-image:url(./art/rigframes/${b.id}-idle.webp)"></i>
+   <i class="fighter-pose large-strip style-${Star.hero(s,b.id).style}" style="--pace:${periodFor(b.id)}s;background-image:url(./art/${Star.hero(s,b.id).style==='classic'?'rigframes/'+b.id+'-idle':'wardrobe/'+b.id}.webp)"></i>
   </button>`).join('');
  const slots=party.map((b,i)=>`<div class="party-slot">
    ${card(b,'detail')}
@@ -82,10 +84,11 @@ function renderTeam(){
   </details>
  </section>`;
 }
-function modal(head,body,narrow=false){if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='<div class="modal-shade" data-act="shade"><section class="modal '+(narrow?'narrow':'')+'" role="dialog" aria-modal="true" aria-label="'+head+'"><button class="close" data-act="close" aria-label="Закрыть">×</button><h2>'+head+'</h2>'+body+'</section></div>';hydrate($('#modalRoot'));}
-function closeModal(){if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='';modalType='';}
+function modal(head,body,narrow=false){if(screen==='sky'&&stage)stage.pause=true;if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='<div class="modal-shade" data-act="shade"><section class="modal '+(narrow?'narrow':'')+'" role="dialog" aria-modal="true" aria-label="'+head+'"><button class="close" data-act="close" aria-label="Закрыть">×</button><h2>'+head+'</h2>'+body+'</section></div>';hydrate($('#modalRoot'));}
+function closeModal(){if(screen==='sky'&&stage)stage.pause=false;if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='';modalType='';}
 function showDetail(id,tab=null){const greeting=modalType!=='detail'||detailId!==id;const b=getBeast(id);if(!b)return;if(detailId!==id){detailTab='level';detailId=id;}if(tab)detailTab=tab;modalType='detail';modal(b.name,UI.beastDetail(s,b,detailTab));
- try{let host=$('#detailCanvas');if(host){if(detailTab==='talents')host.closest('.modal').classList.add('chart-open');host.closest('.modal').classList.add('examine');host.closest('.modal').dataset.view=detailTab;host.closest('.mx-detail-hero').insertAdjacentHTML('beforeend',S.previewBar(b,s));host.replaceChildren();detailStage=new Stage(host,{quality:s.settings.quality,monitor:!!s.settings.monitor});detailStage.showSingle(b,greeting);
+ try{let host=$('#detailCanvas');if(host){if(detailTab==='talents')host.closest('.modal').classList.add('chart-open');host.closest('.modal').classList.add('examine');host.closest('.modal').dataset.view=detailTab;host.closest('.mx-detail-hero').insertAdjacentHTML('beforeend',S.previewBar(b,s));host.replaceChildren();detailStage=new Stage(host,{quality:s.settings.quality,monitor:!!s.settings.monitor});detailStage.showSingle(b,greeting,Star.hero(s,id).style);
+ host.closest('.mx-detail-hero').insertAdjacentHTML('beforeend','<button class="detail-star" data-act="sky" data-id="'+id+'">✦ '+(Star.readyBonds(s,id).length?'Забрать':'Образы')+'</button>');
  host.closest('.mx-detail-hero').insertAdjacentHTML('beforeend',
   '<button class="inspect-model" data-act="inspectModel" aria-label="Рассмотреть 3D-модель и приёмы">3D <span aria-hidden="true">⤢</span></button>');
  }}catch(err){console.error(err);detailStage?.dispose();detailStage=null;if($('#detailCanvas')){$('#detailCanvas').innerHTML=image(b);hydrate($('#detailCanvas'));}}
@@ -97,7 +100,7 @@ function inspectModel(){
  dialog.className='training-room';
  dialog.setAttribute('aria-label','Просмотр героев и приёмов');
  const frame=document.createElement('iframe');
- frame.title='Тренировочная арена';frame.src='./showroom.html#'+detailId;
+ frame.title='Тренировочная арена';frame.src='./showroom.html?hero='+detailId+'&style='+Star.hero(s,detailId).style+'#'+detailId;
  const back=document.createElement('button');
  back.className='training-back';back.textContent='‹  К герою';
  back.onclick=()=>dialog.close();
@@ -120,16 +123,114 @@ function inspectModel(){
 function canPay(c){return Object.entries(c).every(([k,v])=>s[k]>=v);}
 function swapModal(slot,preferred=null){modalType='swap';const list=ROSTER.filter(b=>s.owned[b.id]&&!s.team.includes(b.id)&&!s.extra.expeditions.some(e=>e.beast===b.id));if(preferred!=null){modal('Выбери позицию','<p>Кого заменить зверьком '+getBeast(preferred).name+'?</p><div class="collection-grid">'+s.team.map((id,i)=>card(getBeast(id),'equipSlot','data-slot="'+i+'" data-new="'+preferred+'"')).join('')+'</div>');return;}modal('Замена · позиция '+(slot+1),'<p>Выбери зверька из своей коллекции.</p><div class="collection-grid">'+list.map(b=>card(b,'chooseSwap','data-slot="'+slot+'"')).join('')+'</div>'+(list.length?'':'<p>Все доступные зверьки уже в отряде.</p>'));}
 function renderProgress(){$('#progress').innerHTML=UI.progressView(s,progressTab,progressPage);hydrate($('#progress'));}
-function renderPass(){$('#pass').innerHTML=UI.passView(s,passPage);hydrate($('#pass'));}
+function renderPass(){$('#pass').innerHTML=Fest.passView(s,passPage);hydrate($('#pass'));}
 function renderQuests(){$('#quests').innerHTML=UI.questsView(s,questsTab);hydrate($('#quests'));}
 function renderEvents(){$('#events').innerHTML=V.shortcuts(s)+UI.eventsView(s,eventPage);hydrate($('#events'));}
 function renderVault(){$('#vault').innerHTML=UI.vaultView(s);}
 function renderForge(){$('#forge').innerHTML=UI.forgeView(s,forgePage);hydrate($('#forge'));}
-function renderShop(){$('#shop').innerHTML='<div class="v3-store-nav"><button data-nav="offers" class="v3-special">Акции</button><button data-nav="fund">Фонд</button><button data-nav="choice">Контракты'+(s.extra.choice.length?' ('+s.extra.choice.length+')':'')+'</button><button data-meta="wallet">Кошелёк</button></div>'+UI.marketView(s,shopTab,bridge);hydrate($('#shop'));}
+function renderShop(){$('#shop').innerHTML=Fest.storefront(s);}
+let skyId=0,styleKey='classic',skyTab='hero';
+function openSky(id,style,tab='hero'){
+ if(screen==='battle'){
+  if(!battleDone)return;
+  sequence++;battle=null;
+ }
+ closeModal();
+ skyId=getBeast(id)?id:Star.focusHero(s);
+ styleKey=Object.hasOwn(Star.STYLES,style)?style:Star.hero(s,skyId).style;
+ skyTab=tab;
+ if(screen==='sky')renderSky();else openScreen('sky',true);
+}
+function renderSky(){
+ const host=$('#sky'),before=host.querySelector('#skyModel');
+ const reuse=before&&stage&&stageHost===before;
+ if(reuse){
+  const next=document.createElement('template');
+  next.innerHTML=Fest.skyView(s,skyId,styleKey,skyTab);
+  for(const selector of ['.hero-switch','.sky-controls']){
+   host.querySelector(selector).replaceWith(next.content.querySelector(selector));
+  }
+  host.querySelector('.observatory').style.setProperty('--aura',Star.STYLES[styleKey].color);
+  const same=stage.models[0]?.b.id===skyId;
+  if(!same||stage.style!==styleKey)stage.showSingle(getBeast(skyId),!same,styleKey);
+  return;
+ }
+ host.innerHTML=Fest.skyView(s,skyId,styleKey,skyTab);
+ setStage($('#skyModel'),'single',getBeast(skyId),styleKey);
+}
+function showCatalog(tab){
+ if(tab==='featured'){closeModal();return;}
+ shopTab=tab;
+ modal('Магазин',UI.marketView(s,tab,bridge));
+ $('.modal').classList.add('shop-catalog');
+}
+function prize(head,bundle,extra=''){
+ sound('reward');
+ modal(head,'<div class="prize-show"><i class="crest royal"></i>'+extra+rewardHTML(bundle)+'<button class="sun" data-act="close">Готово</button></div>',true);
+}
+function takeBond(n){
+ const loot=M.claimBond(s,skyId,n);
+ if(!loot)return;
+ if(n===75){
+  styleKey='jade';
+  Star.equip(s,skyId,'jade');
+ }
+ refresh();
+ prize('Награда за связь',loot,n===75?'<b>Открыт и надет образ «Нефрит»</b>':'');
+}
+function starAction(a,el){
+ const id=el.dataset.id,n=Number(el.dataset.n);
+ switch(a){
+  case 'catalog':showCatalog(id);break;
+  case 'sky':openSky(id===undefined?undefined:Number(id),el.dataset.style,el.dataset.tab);break;
+  case 'pickHero':modal('Выбери героя',Fest.heroPicker(s));break;
+  case 'selectHero':openSky(Number(id),styleKey,skyTab);break;
+  case 'cycle':{
+   const ids=ROSTER.map(b=>b.id);
+   skyId=ids[(ids.indexOf(skyId)+n+ids.length)%ids.length];
+   renderSky();break;
+  }
+  case 'tryStyle':styleKey=id;renderSky();break;
+  case 'starMove':stage?.preview(3);break;
+  case 'skyTab':skyTab=id;renderSky();break;
+  case 'wear':if(Star.equip(s,skyId,styleKey)){refresh();stage?.preview(1);toast('Образ надет');}break;
+  case 'getJade':takeBond(75);break;
+  case 'seeEclipse':modal('Коллекция «Затмение»',Fest.eclipseOffer(s,bridge),true);break;
+  case 'buyEclipse':
+   if(!bridge.pending.size&&M.unlockEclipse(s)){
+    Star.equip(s,skyId,'eclipse');closeModal();refresh();stage?.preview(3);sound('reward');toast('Затмение открыто для всех героев');
+   }break;
+  case 'bondInfo':{
+   const h=Star.hero(s,skyId),taken=h.taken.includes(n),ready=Star.pendingBonds(s).length;
+   modal('Связь · '+n+' очков',`<div class="stack">${n===75?'<b>Образ «Нефрит» для этого героя</b>':''}
+    ${rewardHTML(Star.bondLoot(skyId,n))}
+    ${taken?'<b>Уже получено</b>':h.bond>=n?'<button class="sun" data-act="claimBond" data-n="'+n+'">'+(n===75?'Забрать и надеть':'Забрать')+'</button>':'<p>Осталось набрать '+(n-h.bond)+' очков связи с героем.</p>'}
+    ${ready>1&&!taken&&h.bond>=n?'<button class="mist" data-act="claimRoster">Забрать у всех героев · '+ready+'</button>':''}
+    </div>`,true);break;
+  }
+  case 'claimRoster':{
+   const reward=M.claimAllBonds(s);
+   if(reward){
+    refresh();
+    prize('Путь героя',reward.bundle,reward.jade.length?'<b>Открыт «Нефрит» · '+reward.jade.map(i=>getBeast(i).name).join(', ')+'</b>':'');
+   }
+   break;
+  }
+  case 'claimBond':takeBond(n);break;
+  case 'weekInfo':case 'weekHelp':modal(n?n+' ✦ · Награды':'Звёздная неделя',Fest.weekHelp(s,n),true);break;
+  case 'takeStars':{
+   const loot=M.claimStars(s);
+   if(loot){refresh();prize('Награды недели',loot,loot.choice?'<button class="mist" data-nav="choice">Выбрать героя ›</button>':'');}
+   else{closeModal();refresh();}break;
+  }
+  case 'heroOffer':{const d=Fest.offerDetail(s,Number(id));if(d)modal(d.head,d.body,true);else refresh();break;}
+  case 'passInfo':modal('Уровень '+n,Fest.passInfo(s,n,+el.dataset.tier),true);break;
+ }
+}
 function chestModal(res){sound('reward');modalType='chest';modal('Капсула открыта!','<div class="chest-reveal" style="--rarity-glow:'+bInfo(res.b).color+'"><div class="eyebrow" style="color:'+bInfo(res.b).color+'">'+bInfo(res.b).name+'</div>'+image(res.b)+'<h3>'+res.b.name+'</h3><p>'+(res.fresh?'Новый зверёк в коллекции!':'Дубликат: карточки, +10 осколков и +3 эссенции')+'</p><div style="display:flex;justify-content:center">'+rewardHTML(res.r)+'</div></div><button class="btn primary full" data-act="close">Забрать</button>',true);}
 function settings(){let quality=s.settings.quality||'auto';modal('Настройки','<div class="stack"><div class="panel graphics-settings"><h3>Графика</h3><div class="quality-picks">'+[['auto','Авто'],['low','Экономия'],['balanced','Баланс'],['high','Высокое']].map(([key,name])=>'<button class="btn small '+(quality===key?'primary':'')+'" data-act="graphics" data-quality="'+key+'">'+name+'</button>').join('')+'</div><p>Авто адаптирует разрешение к частоте кадров. На устройствах без WebGL2 используется лёгкий анимированный режим.</p><div class="row between"><b>Показывать FPS и нагрузку</b><button class="btn small '+(s.settings.monitor?'primary':'')+'" data-act="monitor">'+(s.settings.monitor?'Вкл':'Выкл')+'</button></div></div><div class="panel row between"><div><b>Звуковые эффекты</b><p>Звуки ударов и интерфейса</p></div><button class="btn small '+(s.settings.sound?'primary':'')+'" data-act="sound">'+(s.settings.sound?'Вкл':'Выкл')+'</button></div><div class="panel"><b>Локальные данные</b><p>Игра сохраняется в браузере. Экспортируй резервную копию для переноса.</p>'+(s.rosterArchive?'<p>В архиве сохранены герои и карты из прошлого состава. Открытых героев в архиве — '+Object.keys(s.rosterArchive.owned||{}).length+'. Архив входит в экспорт.</p>':'')+'<div class="row"><button class="btn small" data-act="export">Экспорт</button><button class="btn small" data-act="import">Импорт</button></div><input id="importInput" type="file" accept=".json,application/json" hidden></div><div class="panel"><b>Сброс прогресса</b><p>Безвозвратно удалить сохранение на этом устройстве.</p><button class="btn small" data-act="resetConfirm">Сбросить</button></div></div>',true)}
 function profile(){modal('Дрессировщик','<div class="stack"><div class="panel"><div class="row between"><h3>Уровень '+playerLevel(s)+'</h3><span class="pill">'+(s.xp%240)+' / 240 XP</span></div><div style="margin-top:10px">'+fill(s.xp%240,240)+'</div></div><div class="stats-grid"><div class="stat"><small>Трофеи</small><b>'+s.trophies+'</b></div><div class="stat"><small>Победы</small><b>'+s.wins+'</b></div><div class="stat"><small>Бои</small><b>'+s.battles+'</b></div></div><div class="panel"><div class="row between"><b>'+league(s).name+' лига</b><span class="pill">♜ '+s.trophies+'</span></div><div style="margin-top:10px">'+fill(s.trophies-league(s).min,(league(s).next||league(s).min+1)-league(s).min)+'</div></div><h3>Последние бои</h3>'+(s.history.map(h=>'<div class="result-stat"><span>'+(h.won?'✓ Победа':'Поражение')+' · '+(h.mode==='arena'?'Арена':'Кампания')+'</span><span>'+h.round+' раундов</span></div>').join('')||'<p>Ты ещё не сражался.</p>')+'<button class="btn full" data-meta="wallet">Кошелёк и карточки</button><button class="btn full" data-act="settings">Настройки</button></div>',true)}
-function refresh(){saveNow();switch(screen){case 'home':renderHome();break;case 'collection':renderCollection();break;case 'team':renderTeam();break;case 'pass':renderPass();break;case 'quests':renderQuests();break;case 'shop':renderShop();break;case 'progress':renderProgress();break;case 'events':renderEvents();break;case 'vault':renderVault();break;case 'forge':renderForge();break;default:renderV3(screen);}}
+function refresh(){saveNow();switch(screen){case 'sky':renderSky();break;case 'home':renderHome();break;case 'collection':renderCollection();break;case 'team':renderTeam();break;case 'pass':renderPass();break;case 'quests':renderQuests();break;case 'shop':renderShop();break;case 'progress':renderProgress();break;case 'events':renderEvents();break;case 'vault':renderVault();break;case 'forge':renderForge();break;default:renderV3(screen);}}
 function startBattle(mode){
  if(mode==='event'&&!M.eventEntry(s)){toast('Нет билетов события','error');return;}if(mode==='trial'&&!X.trialEntry(s)){toast('Нет попыток или маршрут завершён','error');return;}if(mode==='event'||mode==='trial')saveNow();
  closeModal();sequence++;battleDone=false;busy=false;selected=0;auto=false;$('#battleStage').classList.remove('acting','ultimate');battle=createBattle(s,mode);openScreen('battle',true);let a=ARENAS[(s.stage-1)%ARENAS.length];
@@ -142,6 +243,9 @@ function buildLabels(){
 }
 function labelUpdate(u){
  let el=$('#label-'+u.id);if(!el)return;let a=current(battle),skill=a&&selected!==null?selected==='burst'?{type:'aoe'}:selected==='guard'?{type:'guard'}:a.b.skills[selected]:null;let targets=skill&&a.side===0&&!busy?eligible(battle,a,skill):[];
+ const advantage=targets.includes(u)&&u.side!==a?.side&&u.b.e.weak===a?.b.element;
+ el.classList.toggle('weak-target',advantage);
+ el.setAttribute('aria-label',u.b.name+' · '+u.hp+' из '+u.max+(advantage?' · уязвимость':''));
  el.classList.toggle('active',u.id===battle.turn);el.classList.toggle('target',targets.includes(u));let markup='<div class="name"><span style="color:'+u.b.e.color+'">'+u.b.e.icon+' '+u.b.name+'</span><span>'+u.level+'</span></div><div class="health"><i style="width:'+u.hp/u.max*100+'%"></i></div><div class="energy"><i style="width:'+u.energy+'%"></i></div><div class="status">'+(u.shield?'▣ '+u.shield+' ':'')+(u.stun?'ϟ СТАН ':'')+(u.break?'◇ '+u.break+'/2 ':'')+(u.burn?'✹ '+u.burn:'')+(u.haste?' ✣':'')+(!u.shield&&!u.stun&&!u.break&&!u.burn&&!u.haste?u.hp+' / '+u.max:'')+'</div>';if(el.dataset.markup!==markup){el.innerHTML=markup;el.dataset.markup=markup;}
 }
 function renderBattle(){
@@ -157,7 +261,7 @@ function renderBattle(){
  let notice=busy?'<span class="accent">'+u.b.name+'</span> · '+(battle.messages.at(-1)?.split(' · ')[1]||'Действие'):isPlayer?'<span class="accent">'+(selected==='burst'?'Разлом':sk?.name||'Твой ход')+'</span> · '+(sk?.type?.includes('heal')?'Выбери союзника':'Выбери цель'):'<span style="color:#ffb29f">Ход противника</span>';
  $('#battleNotice').innerHTML='<div class="battle-notice">'+notice+'</div>';hydrate($('#battleTop'));hydrate($('#battleControls'));
 }
-function floatEvent(ev,offset=0){let el=$('#label-'+ev.id);if(!el)return;let n=document.createElement('span');n.className='damage-float '+ev.kind;n.style.left=el.style.left;n.style.top='calc('+el.style.top+' + '+offset*22+'px)';n.textContent=ev.kind==='damage'?(ev.weak?'⚡ ':'')+'−'+ev.n+(ev.crit?'!':''):ev.kind==='heal'?'+'+ev.n:ev.kind==='shield'?'▣ +'+ev.n:ev.kind==='break'?'РАЗЛОМ':ev.kind==='stun'?'СТАН':ev.kind==='burn'?'ПОДЖОГ':ev.kind==='cleanse'?'ОЧИЩЕНИЕ':'';$('#battleStage').append(n);setTimeout(()=>n.remove(),1000);}
+function floatEvent(ev,offset=0){let el=$('#label-'+ev.id);if(!el)return;let n=document.createElement('span');n.className='damage-float '+ev.kind+(ev.crit?' critical':'')+(ev.weak?' weak-hit':'');n.style.left=el.style.left;n.style.top='calc('+el.style.top+' + '+offset*22+'px)';n.textContent=ev.kind==='damage'?(ev.weak?'⚡ ':'')+'−'+ev.n+(ev.crit?'!':''):ev.kind==='heal'?'+'+ev.n:ev.kind==='shield'?'▣ +'+ev.n:ev.kind==='break'?'РАЗЛОМ':ev.kind==='stun'?'СТАН':ev.kind==='burn'?'ПОДЖОГ':ev.kind==='cleanse'?'ОЧИЩЕНИЕ':'';$('#battleStage').append(n);setTimeout(()=>n.remove(),1000);}
 function chooseSkill(index){let u=current(battle);if(!u||busy||u.side!==0)return;if(index==='guard'){perform('guard',u.id);return;}if(index==='burst'){if(battle.gauge[0]<100)return;selected='burst';renderBattle();return;}index=Number(index);if(!validSkills(u).some(s=>s.index===index))return;selected=index;renderBattle();}
 function chooseTarget(id){
  let u=current(battle);if(!u||u.side!==0||busy)return;
@@ -175,26 +279,26 @@ function perform(index,id){
  if(index!=='guard'&&(!eligible(battle,u,skill).includes(target)||u.energy<skill.cost||u.level<(skill.unlock||1)))return;
  busy=true;let seq=sequence;renderBattle();const arena=$('#battleStage');arena.style.setProperty('--impact',u.b.e.color);arena.classList.remove('acting','ultimate');void arena.offsetWidth;arena.classList.add('acting');if(index==='burst'||skill.cost>=72)arena.classList.add('ultimate');$('#battleNotice').innerHTML='<div class="battle-notice"><span class="accent">'+u.b.name+'</span> · '+skill.name+'</div>';sound(index==='guard'?'tap':'hit');let speed=fast?2:1,ms=stage?.act(u.id,target.id,skill,index,speed)||850/speed;
  if(index===3||index==='burst'){
-   let banner=document.createElement('div');banner.className='finish-cut';banner.innerHTML=image(u.b)+'<strong>'+skill.name+'</strong>';arena.append(banner);hydrate(banner);banner.style.animationDuration=ms*.49+'ms';setTimeout(()=>banner.remove(),ms*.5);
+   let banner=document.createElement('div');banner.className='finish-cut';banner.innerHTML=image(u.b)+'<div><small>'+u.b.e.icon+' '+u.b.name+'</small><strong>'+skill.name+'</strong></div>';arena.append(banner);hydrate(banner);banner.style.animationDuration=ms*.49+'ms';setTimeout(()=>banner.remove(),ms*.5);
  }
  setTimeout(()=>{
   if(seq!==sequence||screen!=='battle')return;let res=action(battle,index,id);if(!res){busy=false;renderBattle();scheduleTurn();return;}
-  const floatRows={};res.events.forEach(ev=>{let offset=floatRows[ev.id]||0;floatEvent(ev,offset);floatRows[ev.id]=offset+1;if(stage)stage.burst(ev.id,ev.kind==='heal'?'#86f4a6':ev.kind==='shield'?'#9cdbff':u.b.e.color,ev.kind);});
+  const floatRows={};res.events.forEach(ev=>{let offset=floatRows[ev.id]||0;floatEvent(ev,offset);floatRows[ev.id]=offset+1;if(stage)stage.burst(ev.id,ev.kind==='heal'?'#86f4a6':ev.kind==='shield'?'#9cdbff':u.b.e.color,ev.kind,ev);});
   battle.units.forEach(labelUpdate);sound('hit');
   setTimeout(()=>{if(seq!==sequence||screen!=='battle')return;advance(battle);if(battle.keeperTrigger){battle.keeperTrigger=false;let k=X.KEEPERS.find(g=>g.id===battle.keeper);battle.units.filter(u=>u.side===0&&u.hp>0).forEach(u=>stage?.burst(u.id,k.color,'buff'));toast(k.name+' · '+k.skill);sound('reward');}$('#battleStage').classList.remove('acting','ultimate');busy=false;selected=0;renderBattle();scheduleTurn();},ms*.55);
  },ms*.47);
 }
 function finishBattle(){
  if(battleDone||!battle)return;battleDone=true;busy=true;const won=battle.result===true,mode=battle.mode,r=settle(s,won,mode,battle.round);saveNow();sound(won?'win':'hit');let heading=won?'ПОБЕДА!':'ПОРАЖЕНИЕ';if(stage&&won){stage.models.filter(m=>m.u.side===0&&m.u.hp>0).forEach(m=>{m.pose='victory';m.start=performance.now();m.duration=1650})}
- let text='<div class="result-pane" style="text-align:center;margin:15px 0">'+S.icon(won?4:5)+'<div class="result-win '+(!won?'result-lose':'')+'">'+heading+'</div><p>'+(won?'Твой отряд завоевал арену.':'Улучши отряд и попробуй снова.')+'</p><div style="display:flex;justify-content:center;margin:16px 0">'+rewardHTML(r)+'</div></div><div class="stack"><div class="result-stat"><span>Раунды</span><b>'+battle.round+'</b></div><div class="result-stat"><span>'+(mode==='event'?'Очки события':'Трофеи')+'</span><b>'+(mode==='arena'?(won?38:-12):mode==='event'?(won?35:10):0)+'</b></div><button class="btn primary full" data-act="battle" data-mode="'+mode+'">Следующий бой</button><button class="btn full" data-act="backHome">В город</button></div>';
+ let text='<div class="result-pane" style="text-align:center;margin:15px 0">'+S.icon(won?4:5)+'<div class="result-win '+(!won?'result-lose':'')+'">'+heading+'</div><p>'+(won?'Твой отряд завоевал арену.':'Улучши отряд и попробуй снова.')+'</p><div style="display:flex;justify-content:center;margin:16px 0">'+rewardHTML(r)+'</div></div>'+Fest.results(s)+'<div class="stack"><div class="result-stat"><span>Раунды</span><b>'+battle.round+'</b></div><div class="result-stat"><span>'+(mode==='event'?'Очки события':'Трофеи')+'</span><b>'+(mode==='arena'?(won?38:-12):mode==='event'?(won?35:10):0)+'</b></div><button class="btn primary full" data-act="battle" data-mode="'+mode+'">Следующий бой</button><button class="btn full" data-act="backHome">В город</button></div>';
  const seq=sequence;setTimeout(()=>{if(seq===sequence&&screen==='battle')modal(won?'Награды получены':'Результат боя',text,true)},won?(fast?535:882):345);
 }
-function retreat(nav){if(battle&&!battleDone)settle(s,false,battle.mode,battle.round);battleDone=true;sequence++;battle=null;closeModal();saveNow();openScreen(nav||'home',true);}
+function retreat(nav){if(battle&&!battleDone)M.forfeit(s,battle.mode,battle.round);battleDone=true;sequence++;battle=null;closeModal();saveNow();openScreen(nav||'home',true);}
 function importSave(file){if(!file)return;file.text().then(text=>{try{let x=JSON.parse(text);let valid=[1,2,3].includes(x.version)&&Array.isArray(x.team)&&x.team.length===4&&new Set(x.team.map(Number)).size===4&&x.team.every(id=>knownBeastId(id)&&x.owned?.[id])&&['gold','gems','essence','xp','trophies','wins','battles','stage'].every(k=>Number.isSafeInteger(x[k])&&x[k]>=0)&&Object.entries(x.owned).every(([id,o])=>knownBeastId(id)&&o.level>=1&&o.level<=15&&Array.isArray(o.ranks)&&o.ranks.length===4&&o.ranks.every(r=>Number.isInteger(r)&&r>=1&&r<=5))&&x.daily?.counters&&x.season&&Array.isArray(x.receipts);if(!valid)throw Error('Некорректный файл');s=M.normalizeState(x);saveNow();closeModal();openScreen('home',true);toast('Сохранение восстановлено');}catch(e){toast('Некорректный файл сохранения','error')}})}
 document.addEventListener('change',e=>{if(e.target.id==='elementFilter'){element=e.target.value;renderCollection(true)}else if(e.target.id==='importInput')importSave(e.target.files[0]);});
 async function handleMeta(el){
  if(el.disabled)return;let a=el.dataset.meta,id=el.dataset.id,num=Number(id),slot=Number(el.dataset.slot),tier=Number(el.dataset.tier),delta=Number(el.dataset.delta)||0,ok=false;
- function done(message='Готово'){refresh();toast(message);sound('reward');}
+ function done(message='Готово'){const catalog=$('.shop-catalog');refresh();if(catalog)showCatalog(shopTab);toast(message);sound('reward');}
  function fail(text='Недостаточно ресурсов или награда недоступна'){toast(text,'error');}
  switch(a){
   case 'wallet':modal('Кошелёк и карточки',UI.walletView(s));break;
@@ -202,8 +306,8 @@ async function handleMeta(el){
   case 'progressTab':if(id==='pass'||id==='quests'){closeModal();openScreen(id);}else{progressTab=id;progressPage=0;closeModal();openScreen('progress');}break;
   case 'progressPage':progressPage=Math.max(0,progressPage+delta);renderProgress();break;
   case 'questsTab':questsTab=id;renderQuests();break;
-  case 'shopTab':shopTab=id;renderShop();$('#shop').scrollTop=0;break;
-  case 'shopJump':shopTab=id;closeModal();openScreen('shop');break;
+  case 'shopTab':showCatalog(id);break;
+  case 'shopJump':closeModal();openScreen('shop');showCatalog(id);break;
   case 'passPage2':passPage=Math.max(0,Math.min(7,passPage+delta));renderPass();break;
   case 'eventPage':eventPage=Math.max(0,Math.min(1,eventPage+delta));renderEvents();break;
   case 'forgePage':forgePage=Math.max(0,forgePage+delta);renderForge();break;
@@ -229,11 +333,21 @@ async function handleMeta(el){
   case 'login':if(M.daily(s))done('Ежедневный подарок получен');else fail('Подарок уже получен');break;
   case 'questClaim':{let kind=el.dataset.kind;ok=kind==='daily'?M.quest(s,id):kind==='weekly'?M.claimWeekly(s,id):M.claimAchievement(s,id);if(ok)done('Награда получена');else fail();break;}
   case 'questAll':{let n=M.claimAllQuests(s);for(let q of M.ACHIEVEMENTS)if(M.claimAchievement(s,q.id))n++;if(n)done('Получено наград: '+n);else fail('Нет готовых наград');break;}
-  case 'passActivate':modal(tier===2?'Алмазный пропуск':'Золотой пропуск','<p>Дополнительные дорожки текущего сезона открываются сразу. Все достигнутые уровни доступны для получения.</p><div class="stack"><button class="btn warn full" data-meta="passConfirm" data-tier="'+tier+'" '+(s.gems<M.passPrice(s,tier)?'disabled':'')+'>Активировать · ◆ '+M.passPrice(s,tier)+'</button><button class="btn full line" data-meta="product" data-id="'+(tier===1?'pass_gold':s.season.tier===1?'pass_upgrade':'pass_diamond')+'">Платёжный пакет</button></div>',true);break;
-  case 'passConfirm':if(M.activatePass(s,tier)){closeModal();done('Пропуск активирован');}else fail();break;
-  case 'passClaim':if(M.claimPass(s,Number(el.dataset.level),tier))done('Сезонная награда получена');else fail();break;
-  case 'passAll':{let n=M.claimAllPass(s);if(n)done('Получено наград: '+n);else fail('Нет доступных наград');break;}
-  case 'passBonus':if(M.claimPassBonus(s))done('Бонус сезона получен');else fail();break;
+  case 'passActivate':modal(tier===2?'Алмазный пропуск':'Золотой пропуск',Fest.upgradeInfo(s,tier,bridge),true);break;
+  case 'passConfirm':
+   M.syncCalendar(s);
+   if(s.season.id!==el.dataset.season||M.passPrice(s,tier)!==+el.dataset.price){
+    closeModal();refresh();fail('Изменились условия сезона. Проверь цену.');break;
+   }
+   if(!bridge.pending.size&&M.activatePass(s,tier)){passPage=Fest.passPage(s);closeModal();done('Пропуск активирован');}else fail();break;
+  case 'restorePurchases':try{
+   el.disabled=true;
+   const n=await bridge.restore(s);
+   done(n?'Восстановлено покупок · '+n:'Новых покупок нет');
+  }catch{refresh();fail('Проверь подключение и повтори восстановление');}finally{el.disabled=false;}break;
+  case 'passClaim':if(M.claimPass(s,Number(el.dataset.level),tier)){refresh();prize('Уровень '+el.dataset.level,M.seasonReward(Number(el.dataset.level),tier));}else fail();break;
+  case 'passAll':{const loot={};for(let level=1;level<=M.PASS_LEVELS;level++)for(let t=0;t<=s.season.tier;t++)if(M.claimPass(s,level,t))X.mergeRewards(loot,M.seasonReward(level,t));if(Object.keys(loot).length){refresh();prize('Награды сезона',loot);}else fail('Нет доступных наград');break;}
+  case 'passBonus':{const loot=M.claimPassBonus(s);if(loot){refresh();prize('Бонус сезона',loot);}else fail();break;}
   case 'eventFight':startBattle('event');break;
   case 'buyTickets':if(M.buyTickets(s))done('3 билета добавлены');else fail();break;
   case 'eventFeatured':if(M.buyFeatured(s))done('Эксклюзив события получен');else fail();break;
@@ -251,7 +365,7 @@ async function handleMeta(el){
   case 'vipConfirm':if(M.activateVip(s)){closeModal();done('Клуб активирован');}else fail();break;
   case 'vipDaily':if(M.vipDaily(s))done('Подарок клуба получен');else fail();break;
   case 'product':{let d=UI.productDialog(s,id,bridge);modal(d.head,d.body,true);break;}
-  case 'purchaseSku':try{el.disabled=true;if(await bridge.purchase(s,id)){closeModal();done('Покупка подтверждена');}else fail('Покупка не подтверждена');}catch(e){fail(e.message)}finally{el.disabled=false}break;
+  case 'purchaseSku':try{el.disabled=true;if(await bridge.purchase(s,id)){if(id===Star.STYLE_SKU&&screen==='sky')Star.equip(s,skyId,'eclipse');closeModal();done('Покупка подтверждена');}else fail('Покупка не подтверждена');}catch(e){fail(e.message)}finally{el.disabled=false}break;
   case 'rewarded':try{el.disabled=true;if(await bridge.rewarded(s,id))done('Рекламная награда получена');else fail('Просмотр не завершён или исчерпан лимит');}catch(e){fail(e.message)}finally{el.disabled=false}break;
  }
 }
@@ -277,11 +391,11 @@ async function handleSystem(el){
  case 'trialClaim':ok=X.claimTrial(s,num);break;
  case 'eventPassClaim':ok=X.claimEventPass(s,num,paid);break;
  case 'eventPassBuy':modal('Пропуск Кубка','<p>Открывает платную дорожку на текущую неделю. Награды за пройденные этапы доступны сразу.</p><button class="btn warn full" data-system="eventPassConfirm">Активировать · ◆ 220</button>',true);return;
- case 'eventPassConfirm':ok=X.activateEventPass(s);if(ok)closeModal();break;
+ case 'eventPassConfirm':ok=!bridge.pending.size&&X.activateEventPass(s);if(ok)closeModal();break;
  case 'eventPassPage':eventPassPage=Math.max(0,Math.min(2,eventPassPage+delta));renderV3('eventpass');return;
  case 'fundClaim':ok=X.claimFund(s,num,paid);break;
  case 'fundBuy':modal('Фонд развития','<p>Постоянный доступ к дополнительным наградам за уровни аккаунта. Разовая покупка за игровую валюту.</p><button class="btn warn full" data-system="fundConfirm">Активировать · ◆ 800</button>',true);return;
- case 'fundConfirm':ok=X.activateFund(s);if(ok)closeModal();break;
+ case 'fundConfirm':ok=!bridge.pending.size&&X.activateFund(s);if(ok)closeModal();break;
  case 'fundPage':fundPage=Math.max(0,Math.min(3,fundPage+delta));renderV3('fund');return;
  case 'extraOffer':ok=X.buyExtra(s,id);break;
  case 'choiceDialog':choicePage=0;modal('Контракт выбора',V.choiceView(s,num,choicePage));return;
@@ -293,7 +407,7 @@ async function handleSystem(el){
  if(ok)finished();else fail();
 }
 document.addEventListener('click',async e=>{
- let v=e.target.closest('[data-system]');if(v){if(!v.disabled){sound();await handleSystem(v);}return;}let m=e.target.closest('[data-meta]');if(m){if(!m.disabled){sound();await handleMeta(m);}return;}let nav=e.target.closest('[data-nav]'),el=e.target.closest('[data-act]');if(nav&&(!el||nav===el)){if(battleDone&&screen==='battle'){sequence++;battle=null;closeModal();openScreen(nav.dataset.nav,true)}else{closeModal();openScreen(nav.dataset.nav)}sound();return;}
+ let v=e.target.closest('[data-system]');if(v){if(!v.disabled){sound();await handleSystem(v);}return;}let m=e.target.closest('[data-meta]');if(m){if(!m.disabled){sound();await handleMeta(m);}return;}let nav=e.target.closest('[data-nav]'),el=e.target.closest('[data-act]');if(nav&&(!el||nav===el||el.dataset.act==='shade')){if(battleDone&&screen==='battle'){sequence++;battle=null;closeModal();openScreen(nav.dataset.nav,true)}else{closeModal();openScreen(nav.dataset.nav)}sound();return;}
  if(!el)return;if(el.disabled)return;
  let a=el.dataset.act,id=el.dataset.id; if(a==='shade'&&e.target!==el)return;
  if(a==='shade'||a==='close'){if(screen==='battle'&&battleDone){retreat('home')}else closeModal();return;}
@@ -326,8 +440,6 @@ document.addEventListener('click',async e=>{
  case 'buyOffer':if(buyOffer(s,Number(id))){refresh();toast('Зверёк получен');sound('reward')}break;
  case 'weekly':if(claimWeekly(s,id)){refresh();toast('Недельная награда получена');sound('reward')}break;
  case 'quest':if(quest(s,id)){refresh();toast('Награда получена');sound('reward')}break;
- case 'premium':modal('Премиум-пропуск','<p>Открывает второй ряд сезонных наград. Стоимость 140 кристаллов.</p><div class="stack"><button class="btn warn full" data-act="premiumConfirm" '+(!canPay({gems:140})?'disabled':'')+'>Подтвердить · ◆ 140</button><button class="btn full" data-act="close">Отмена</button></div>',true);break;
- case 'premiumConfirm':if(purchasePremium(s)){closeModal();refresh();toast('Премиум-пропуск активирован')}break;
  case 'claimPass':if(claimPass(s,Number(el.dataset.level),el.dataset.premium==='1')){refresh();toast('Награда получена');sound('reward')}break;
  case 'passPage':passPage=Math.max(0,Math.min(4,passPage+Number(el.dataset.delta)));renderPass();break;
  case 'ad':try{el.disabled=true;if(await bridge.rewarded(s)){refresh();toast('Награда получена')}else toast('Просмотр не завершён','error')}catch(err){toast(err.message,'error')}finally{el.disabled=false}break;
@@ -343,14 +455,17 @@ document.addEventListener('click',async e=>{
  case 'import':$('#importInput')?.click();break;
  case 'resetConfirm':modal('Сбросить прогресс?','<p>Все локальные ресурсы, зверьки и достижения будут удалены.</p><div class="stack"><button class="btn warn full" data-act="reset">Удалить прогресс</button><button class="btn full" data-act="close">Отмена</button></div>',true);break;
  case 'reset':s=defaults();saveNow();closeModal();openScreen('home',true);toast('Прогресс сброшен');break;
+ default:starAction(a,el);
  }
 });
 $('#profileBtn').addEventListener('click',()=>{if(screen!=='battle')profile();});
 $('#settingsBtn').addEventListener('click',()=>{if(screen!=='battle')settings();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('.training-room[open]'))return;if(screen==='battle'&&battleDone)retreat('home');else if($('#modalRoot').children.length)closeModal();else if(screen==='battle'&&!battleDone)openScreen('home');}if(screen==='battle'&&!$('#modalRoot').children.length&&['1','2','3','4'].includes(e.key))chooseSkill(Number(e.key)-1)});
-document.addEventListener('visibilitychange',()=>{if(stage)stage.pause=document.hidden;});
+document.addEventListener('visibilitychange',()=>{if(stage)stage.pause=document.hidden;if(detailStage)detailStage.pause=document.hidden;});
 let lastChestReady=new Set();
-setInterval(()=>{let now=Date.now();for(let el of $$('[data-meta-countdown]')){let end=Number(el.dataset.metaCountdown),sec=Math.max(0,Math.ceil((end-now)/1000));el.textContent=sec>=86400?Math.floor(sec/86400)+' д '+Math.floor(sec%86400/3600)+' ч':sec>=3600?Math.floor(sec/3600)+':'+String(Math.floor(sec%3600/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'):Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
+setInterval(()=>{let now=Date.now();
+if(s.daily.date!==dateKey(now)&&screen!=='battle'&&!$('#modalRoot').children.length)refresh();
+for(let el of $$('[data-meta-countdown]')){let end=Number(el.dataset.metaCountdown),sec=Math.max(0,Math.ceil((end-now)/1000));el.textContent=sec>=86400?Math.floor(sec/86400)+' д '+Math.floor(sec%86400/3600)+' ч':sec>=3600?Math.floor(sec/3600)+':'+String(Math.floor(sec%3600/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'):Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
 let freshlyReady=s.chests.filter(c=>c.readyAt&&c.readyAt<=now&&!lastChestReady.has(c.id));freshlyReady.forEach(c=>lastChestReady.add(c.id));if(freshlyReady.length){wallet();if(screen==='vault'&&!$('#modalRoot').children.length)renderVault();else if(screen==='home'&&!$('#modalRoot').children.length){renderHome();}}
 if(screen==='sanctuary'&&sanctuaryTab==='exp'&&!$('#modalRoot').children.length&&s.extra.expeditions.some(e=>e.end<=now)&&!$('.exp-running [data-system="expClaim"]'))renderV3('sanctuary');
 },1000);
