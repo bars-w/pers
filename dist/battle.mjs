@@ -16,7 +16,8 @@ export function createBattle(s,mode='campaign',rng=Math.random){
  let event=mode==='event'?eventInfo():null;
  if(event)for(let u of units){if(event.kind===1&&u.b.role==='tank'){u.max=Math.round(u.max*1.22);u.hp=u.max;}if(event.kind===2)u.energy=Math.min(100,u.energy+25);}
  const trial=mode==='trial'?X.TRIALS[Math.min(4,s.extra.trial.stage)]:null;if(trial){for(let u of enemy){if(trial.type==='speed'||trial.type==='boss')u.speed*=1.1;if(trial.type==='hp'||trial.type==='boss'){u.max=Math.round(u.max*1.2);u.hp=u.max;}if(trial.type==='energy')u.energy=70;if(trial.type==='attack'||trial.type==='boss')u.atk=Math.round(u.atk*1.15);}}
- const battle={mode,event,trial,keeper:s.extra.activeKeeper,keeperLevel:s.extra.keepers[s.extra.activeKeeper].level,units,round,queue,turn:null,result:null,gauge:[0,0],messages:[],sequence:0};
+ const firstSide=rng()<.5?0:1;
+ const battle={mode,event,trial,firstSide,keeper:s.extra.activeKeeper,keeperLevel:s.extra.keepers[s.extra.activeKeeper].level,units,round,queue,turn:null,result:null,gauge:[0,0],messages:[],sequence:0};
  nextRound(battle);advance(battle);return battle;
 }
 const living=(battle,side)=>battle.units.filter(u=>u.hp>0&&(side==null||u.side===side));
@@ -44,6 +45,30 @@ function cleanse(events,v){
  v.stun=v.burn=v.break=v.burnDamage=0;
  events.push({id:v.id,kind:'cleanse',n});
 }
+// One draw per match. Alternate the leading side each round and interleave
+// tied units without changing slot order within a squad.
+function initiative(b){
+ const lead=(b.firstSide+b.round-1)%2;
+ const groups=new Map();
+ for(const u of living(b)){
+  // Ignore binary rounding noise from fractional speed bonuses.
+  const speed=Math.round((u.speed+u.haste*1.6)*1e6);
+  if(!groups.has(speed))groups.set(speed,[[],[]]);
+  groups.get(speed)[u.side].push(u);
+  if(u.haste>0)u.haste--;
+ }
+ const queue=[];
+ for(const speed of [...groups.keys()].sort((a,c)=>c-a)){
+  const sides=groups.get(speed);
+  for(const units of sides)units.sort((a,c)=>a.slot-c.slot);
+  const first=sides[lead],second=sides[1-lead];
+  for(let i=0;i<Math.max(first.length,second.length);i++){
+   if(first[i])queue.push(first[i].id);
+   if(second[i])queue.push(second[i].id);
+  }
+ }
+ return queue;
+}
 function nextRound(b){
  if(b.round===3&&!b.keeperUsed){
   b.keeperUsed=true;b.keeperTrigger=true;
@@ -58,7 +83,15 @@ function nextRound(b){
   }
   b.messages.push('Хранитель · '+X.KEEPERS.find(k=>k.id===b.keeper).skill);
  }
- b.queue=living(b).sort((a,c)=>(c.speed+c.haste*1.6)-(a.speed+a.haste*1.6)||a.side-c.side).map(u=>u.id);living(b).forEach(u=>{if(u.haste>0)u.haste--;});}
+ b.queue=initiative(b);
+}
+function finishOnLimit(b){
+ const health=side=>living(b,side).reduce((sum,u)=>sum+u.hp,0);
+ const difference=health(0)-health(1);
+ // On identical HP the side without opening priority wins the tiebreak.
+ b.result=difference===0?b.firstSide===1:difference>0;
+ b.turn=null;
+}
 export function getUnit(b,id){return b.units.find(u=>u.id===id);}
 export function current(b){return getUnit(b,b.turn);}
 export function validSkills(u){return u.b.skills.map((skill,i)=>({...skill,index:i,usable:u.level>=skill.unlock&&u.energy>=skill.cost})).filter(s=>s.usable)}
@@ -67,8 +100,8 @@ export function decide(b,rng=Math.random){const u=current(b);if(!u)return null;l
 export function advance(b){
  b.turnEvents=[];
  if(!living(b,0).length||!living(b,1).length){b.result=!!living(b,0).length;b.turn=null;return;}
- if(b.round>25){b.result=living(b,0).reduce((a,c)=>a+c.hp,0)>living(b,1).reduce((a,c)=>a+c.hp,0);b.turn=null;return}
- while(true){if(!b.queue.length){b.round++;if(b.round>25){b.result=living(b,0).reduce((a,c)=>a+c.hp,0)>living(b,1).reduce((a,c)=>a+c.hp,0);b.turn=null;return;}nextRound(b);}
+ if(b.round>25)return finishOnLimit(b);
+ while(true){if(!b.queue.length){b.round++;if(b.round>25)return finishOnLimit(b);nextRound(b);}
  let id=b.queue.shift(),u=getUnit(b,id);if(!u||u.hp<=0)continue;
  if(u.burn>0){u.burn--;const n=Math.min(u.hp,u.burnDamage);u.hp-=n;b.turnEvents.push({id:u.id,kind:"burnTick",n});b.messages.push(u.b.name+' получает урон от огня');if(u.hp===0){if(!living(b,0).length||!living(b,1).length){b.result=!!living(b,0).length;b.turn=null;return;}continue;}}
  if(u.stun>0){u.stun--;b.turnEvents.push({id:u.id,kind:"skip",n:1});b.messages.push(u.b.name+' пропускает ход');continue;}

@@ -96,22 +96,23 @@ function squad(ids){
 }
 const squads=teams.map(([,ids])=>squad(ids));
 const template=B.createBattle(M.defaults(),'arena',()=>0);
+// Match the opening priority drawn by the game for each seed. Keep the v19
+// damage stream independent so that paired controls start on the same rolls.
+const leads=Array.from({length:N},(_,i)=>B.createBattle(M.defaults(),'arena',battleRandom(i)).firstSide);
 function duel(left,right,index,variant='base'){
  const units=[left,right].flatMap((t,side)=>{
   const order=side===0&&variant==='reverse'?[...squads[t]].reverse():squads[t];
   return order.map((u,slot)=>({...u,id:(side?'e':'p')+slot,side,slot}));
  });
- // At this level speed gaps are multiples of 0.2 (base integer + same
- // level bonus + haste × 1.6). Only exact ties can flip with this offset.
- if(variant==='priority')for(const u of units)if(u.side)u.speed+=.0001;
- const b={...template,units,messages:[],queue:[],gauge:[0,0],keeperUsed:true,round:0,turn:null};
+ const firstSide=variant==='priority'?1-leads[index]:leads[index];
+ const b={...template,units,firstSide,messages:[],queue:[],gauge:[0,0],keeperUsed:true,round:0,turn:null};
  B.advance(b);
- if(variant==='priority')assert.equal(B.current(b).side,1);
+ if(left===right)assert.equal(B.current(b).side,firstSide);
  if(variant==='swap'){
   const first=B.current(b);
-  const other=b.queue.findIndex(id=>B.getUnit(b,id).side===1);
+  const other=b.queue.findIndex(id=>B.getUnit(b,id).side!==first.side);
   const rival=B.getUnit(b,b.queue[other]);
-  assert.equal(first.side,0);assert.equal(first.speed,rival.speed);
+  assert.equal(first.side,firstSide);assert.equal(first.speed,rival.speed);
   // Swap only the two tied leaders in round one, including start-of-turn energy.
   first.energy-=first.regen;
   b.queue[other]=first.id;
@@ -129,6 +130,10 @@ for(const [a,home] of squads.entries())for(const [b,away] of squads.entries()){
   const base=duel(a,b,i),reverse=duel(a,b,i,'reverse');
   const swap=tied?duel(a,b,i,'swap'):null;
   const priority=a===b?duel(a,b,i,'priority'):null;
+  if(priority){
+   assert.notEqual(base.win,priority.win,'mirror result must flip when swapping priority');
+   assert.equal(base.round,priority.round);
+  }
   pairs.push({a,b,base,reverse,swap,priority});
   for(const side of [0,1]){
    const enemy=1-side;
@@ -143,7 +148,7 @@ const ties=pairs.filter(r=>r.swap),games=pairs.map(r=>r.base);
 const mirrors=pairs.filter(r=>r.priority);
 const matrixCount=pairs.length*2+ties.length+mirrors.length;
 const lines=[],print=(...s)=>lines.push(s.join(' '));
-print('# Арена и парные бои\n');
+print('# Арена и парные бои v20\n');
 print('Запуск командой `node scripts/balance.mjs '+N+'`. Для каждого условия выполнено '+N+' повторов с начальными числами 31001–'+(31000+N)+'. Первые восемь значений генератора для каждого числа отброшены, чтобы разнообразить выбор первого соперника в соседних запусках. Общее число боёв — '+(matrixCount+samples.length*N)+'. Обеими командами управляет игровой ИИ из `battle.mjs`. Автоматический выбор не использует действия «Защита» и «Дикий разлом».\n');
 print('## Обычный подбор арены\n');
 print('В каждом срезе играет стартовая четвёрка без рун, звёзд и талантов, с начальным хранителем и базовой коллекцией. Трофеи и уровни задаются независимо. Для каждого соперника проверяются четыре разных героя, граница редкости, округление среднего уровня и первый ранг умений.\n');
@@ -164,14 +169,21 @@ for(const [i,xs] of rows.entries()){
  print('|',teams[i][0],'|',fraction(xs.map(x=>x.win)),'|',q(turns),'/',q(turns,.95),'|',format(total(xs,x=>x.heal)/xs.length),'|',percent(total(xs,x=>x.skipped),total(xs,x=>x.moves+x.skipped)),'|',fraction(xs.map(x=>x.streak>=2)),'|',xs.reduce((max,x)=>Math.max(max,x.streak),0),'|',fraction(xs.map(x=>x.limit)),'|');
 }
 print('\n## Первый ход и позиции\n');
-print('При равной максимальной скорости игра ставит сторону игрока первой. В отдельной серии меняем местами только двух лидеров с одинаковой скоростью в первом раунде. Дальше действует штатная очередь. Разница показывает изменение доли побед левой команды при получении первого хода. В обеих версиях используется одно начальное число. После изменения действий порядок расхода случайных чисел может различаться.\n');
-print('| Выборка | Пар | Левые первыми, % побед | Левые вторыми, % побед | Разница, п. п. | Изменился исход, % |');
-print('|---|---:|---:|---:|---:|---:|');
+print('При равной скорости стороны чередуются внутри группы. Начальную сторону определяет игровой генератор. В каждом новом раунде право начать среди равных переходит другой стороне. В парном повторе меняем местами только двух лидеров с одинаковой скоростью в первом раунде. Остальная очередь и начальные числа для урона сохраняются. После изменения действий порядок расхода случайных чисел может различаться.\n');
+print('| Выборка | Пар | Победы слева в базе, % | Левые первыми, % побед | Левые вторыми, % побед | Разница, п. п. | Изменился исход, % |');
+print('|---|---:|---:|---:|---:|---:|---:|');
 for(const [name,xs] of [['Зеркала',mirrors],['Разные составы',ties.filter(r=>r.a!==r.b)]]){
- const wins=xs.filter(r=>r.base.win).length,other=xs.filter(r=>r.swap.win).length;
- print('|',name,'|',xs.length,'|',percent(wins,xs.length),'|',percent(other,xs.length),'|',percent(wins-other,xs.length),'|',fraction(xs.map(r=>r.base.win!==r.swap.win)),'|');
+ const wins=xs.filter(r=>(r.base.first?r.swap:r.base).win).length;
+ const other=xs.filter(r=>(r.base.first?r.base:r.swap).win).length;
+ print('|',name,'|',xs.length,'|',fraction(xs.map(r=>r.base.win)),'|',percent(wins,xs.length),'|',percent(other,xs.length),'|',percent(wins-other,xs.length),'|',fraction(xs.map(r=>r.base.win!==r.swap.win)),'|');
 }
-print('\nВ дополнительном повторе всех '+mirrors.length+' зеркал при равной скорости первой во всех раундах ходит правая сторона. В симуляторе её скорость выше на 0,0001. При одинаковом уровне и без рун шаг между различными скоростями с учётом ускорения не меньше 0,2. Порядок при неравной скорости сохранён. Левые выиграли '+fraction(mirrors.map(r=>r.priority.win))+' % таких боёв.');
+print('\nВ '+mirrors.length+' базовых зеркалах левая сторона получила стартовый приоритет в '+fraction(mirrors.map(r=>!r.base.first))+' % случаев. В дополнительном повторе меняем стартовый приоритет на противоположный на весь матч с теми же бросками урона. Победитель сменился во всех парах, число раундов в каждой паре совпало. Доля побед слева при учёте обеих версий составляет 50 %.\n');
+print('| Зеркало | Победы слева в базе, % | Победы слева с обратным приоритетом, % |');
+print('|---|---:|---:|');
+for(const [i,[name]] of teams.entries()){
+ const xs=mirrors.filter(r=>r.a===i);
+ print('|',name,'|',fraction(xs.map(r=>r.base.win)),'|',fraction(xs.map(r=>r.priority.win)),'|');
+}
 const flips=pairs.filter(r=>r.base.win!==r.reverse.win).length;
 print('\nВ отдельном повторе всех '+pairs.length+' базовых боёв слоты слева идут в обратном порядке. Изменился исход '+flips+' пар ('+percent(flips,pairs.length)+' %). Победы слева до перестановки составили '+fraction(games.map(x=>x.win))+' %, после '+fraction(pairs.map(r=>r.reverse.win))+' %. Позиции влияют в том числе через разрешение равенства при выборе цели и очереди.\n');
 print('## Затяжные бои\n');
