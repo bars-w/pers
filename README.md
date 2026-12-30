@@ -7,6 +7,12 @@ Original local-first browser game. No mandatory backend, subscription, analytics
 ## Run
 Serve the `dist/` directory on any static HTTPS web host. Locally run `python3 -m http.server 8080 --directory dist` and open http://localhost:8080. The optional service worker caches the client after the first visit so it can also load offline. No build step, CDN, or npm install required.
 
+## Reward recovery and balance tests (v19)
+
+[Results and reproduction steps in Russian](design/build-v19/README.md) · [84-day economy](design/build-v19/economy.md) · [Arena matchups](design/build-v19/balance.md)
+
+The game now saves ticket and trial entry costs after the arena is ready, before the first turn. Pausing during preparation cancels entry. Completed quests, event milestones and trial rewards move to the mailbox at rollover if unclaimed. The simulations measure the growth fund, additional teams and a turn-order advantage in mirrored fights. Combat rules and prices are unchanged.
+
 ## Season pacing and treasure (v18)
 
 [Gameplay captures, test results and walkthrough in Russian](design/build-v18/README.md) · [28-day simulation](design/build-v18/economy.md)
