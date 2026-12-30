@@ -1,6 +1,6 @@
 # BEAST//BREAK — Arena of Beasts
 
-[Чек-лист готовности BEAST//BREAK](CHECKLIST.md)
+[Чек-лист готовности BEAST//BREAK](CHECKLIST.md) · [План стратегических боёв и мультиплеера](design/arena-pvp.md)
 
 Original local-first browser game. No mandatory backend, subscription, analytics provider or remote database. All runtime libraries and assets are served locally. The game uses Three.js (MIT), original procedural 3D meshes, a Canvas projection renderer when WebGL 2 is unavailable, and a client-side rules engine.
 
