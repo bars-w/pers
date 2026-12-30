@@ -7,6 +7,14 @@ Original local-first browser game. No mandatory backend, subscription, analytics
 ## Run
 Serve the `dist/` directory on any static HTTPS web host. Locally run `python3 -m http.server 8080 --directory dist` and open http://localhost:8080. The optional service worker caches the client after the first visit so it can also load offline. No build step, CDN, or npm install required.
 
+## Turn order and sound effects (v20)
+
+[Results and screenshots in Russian](design/build-v20/README.md) · [Battle comparison](design/build-v20/balance.md) · [Sound samples](design/build-v20/effects.wav)
+
+Faster fighters still act first. At equal speed, teams take turns in slot order. The opening side is drawn once per match and priority changes each round. Across 1,792 mirrored AI battles, the left side won 50.22% of matches, down from 92.86% in v19.
+
+Open Settings to adjust volume, mute effects or preview seven elements and three materials. The game synthesizes short effects locally with Web Audio and stops playback when paused or hidden. No sound downloads are needed.
+
 ## Reward recovery and balance tests (v19)
 
 [Results and reproduction steps in Russian](design/build-v19/README.md) · [84-day economy](design/build-v19/economy.md) · [Arena matchups](design/build-v19/balance.md)
