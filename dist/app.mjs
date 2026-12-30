@@ -21,6 +21,8 @@ function whenPlaying(fn){
 }
 function resumeGame(stop){
  paused=stop;
+ // A slow import can otherwise spend a ticket while the page is hidden.
+ if(paused&&preparing)closeModal();
  if(stage)stage.pause=paused||(screen==='sky'&&!!$('#modalRoot').children.length);
  if(detailStage)detailStage.pause=paused;
  if(audioCtx&&s.settings.sound)(paused?audioCtx.suspend():audioCtx.resume()).catch(()=>{});
@@ -384,14 +386,15 @@ function settings(){let quality=s.settings.quality||'auto';modal('Настрой
 function profile(){modal('Дрессировщик','<div class="stack"><div class="panel"><div class="row between"><h3>Уровень '+playerLevel(s)+'</h3><span class="pill">'+(s.xp%240)+' / 240 XP</span></div><div style="margin-top:10px">'+fill(s.xp%240,240)+'</div></div><div class="stats-grid"><div class="stat"><small>Трофеи</small><b>'+s.trophies+'</b></div><div class="stat"><small>Победы</small><b>'+s.wins+'</b></div><div class="stat"><small>Бои</small><b>'+s.battles+'</b></div></div><div class="panel"><div class="row between"><b>'+league(s).name+' лига</b><span class="pill">♜ '+s.trophies+'</span></div><div style="margin-top:10px">'+fill(s.trophies-league(s).min,(league(s).next||league(s).min+1)-league(s).min)+'</div></div><h3>Последние бои</h3>'+(s.history.map(h=>'<div class="result-stat"><span>'+(h.won?'✓ Победа':'Поражение')+' · '+(h.mode==='arena'?'Арена':'Кампания')+'</span><span>'+h.round+' раундов</span></div>').join('')||'<p>Ты ещё не сражался.</p>')+'<button class="btn full" data-meta="wallet">Кошелёк и карточки</button><button class="btn full" data-act="settings">Настройки</button></div>',true)}
 function refresh(){saveNow();switch(screen){case 'sky':renderSky();break;case 'home':renderHome();break;case 'collection':renderCollection();break;case 'team':renderTeam();break;case 'pass':renderPass();break;case 'quests':renderQuests();break;case 'shop':renderShop();break;case 'progress':renderProgress();break;case 'events':renderEvents();break;case 'vault':renderVault();break;case 'forge':renderForge();break;default:renderV3(screen);}}
 async function startBattle(mode){
- if(preparing||screen==='battle'&&!battleDone)return;
+ if(paused||document.hidden||preparing||screen==='battle'&&!battleDone)return;
  M.syncCalendar(s);
  if(screen==='battle'&&battleDone)retreat('home');
+ const origin=screen,day=s.daily.date;
  const match=createBattle(s,mode);
  modal('Арена','<div class="stack match-load"><div>'+s.team.map(id=>image(getBeast(id))).join('')+
   '</div><b role="status">Готовим арену…</b><button class="btn line" data-act="close">Отмена</button></div>',true);
  const popup=$('.match-load');
- let next;
+ let next,entry,writing=false;
  const token=preparing={cancel(){next?.dispose();next=null}};
  const active=()=>preparing===token&&popup.isConnected;
  try{
@@ -405,19 +408,36 @@ async function startBattle(mode){
   }
   if(!active())return;
   next.showBattle(match.units,ARENAS[(s.stage-1)%ARENAS.length][3]);
-  // Commit an entry only after the arena exists and the player still wants it.
-  if(mode==='event'&&!M.eventEntry(s)){closeModal();toast('Нет билетов события','error');return}
-  if(mode==='trial'&&!X.trialEntry(s)){closeModal();toast('Нет попыток или маршрут завершён','error');return}
-  if(mode==='event'||mode==='trial')saveNow();
+  if(mode==='event'||mode==='trial'){
+   entry=structuredClone(s);
+   const allowed=mode==='event'?M.eventEntry(entry):X.trialEntry(entry);
+   if(day!==entry.daily.date){
+    closeModal();refresh();toast('Начался новый день. Проверь условия боя.');return;
+   }
+   if(!allowed){
+    closeModal();toast(mode==='event'?'Нет билетов события':'Нет попыток или маршрут завершён','error');return;
+   }
+  }
   preparing=null;closeModal();sequence++;battleDone=false;busy=false;selected=0;auto=false;
   $('#battleStage').classList.remove('acting','ultimate');battle=match;
   openScreen('battle',true);
   stage=next;next=null;stageHost=$('#battleCanvas');stage.pause=paused;stage.forceResize=true;stage.resize();
-  buildLabels();renderBattle();scheduleTurn();
+  buildLabels();renderBattle();
+  // No turn can start until both the first render and the local write succeed.
+  if(entry){
+   writing=true;
+   save(entry);
+   Object.assign(s,entry);
+  }
  }catch(err){
-  if(active())modal('Не удалось открыть арену','<p>Проверь соединение и повтори загрузку. Билет сохранён.</p><button class="btn primary full" data-act="battle" data-mode="'+mode+'">Повторить</button>',true);
-  else if(screen==='battle')throw err;
+  if(screen==='battle'&&battle===match){
+   sequence++;battle=null;openScreen(origin,true);
+  }else if(!active())return;
+  const reason=writing?'Не удалось сохранить вход. Проверь свободное место.':'Проверь соединение и повтори загрузку.';
+  modal('Не удалось открыть арену','<p>'+reason+' Билет сохранён.</p><button class="btn primary full" data-act="battle" data-mode="'+mode+'">Повторить</button>',true);
+  return;
  }finally{next?.dispose();if(preparing===token)preparing=null}
+ scheduleTurn();
 }
 function buildLabels(){
  $('#battleLabels').innerHTML=battle.units.map(u=>'<button class="battle-label '+(u.side?'enemy':'')+(u.slot<2?' front':'')+'" id="label-'+u.id+'" data-act="target" data-id="'+u.id+'"></button>').join('');
@@ -506,7 +526,7 @@ function perform(index,id){
 function finishBattle(){
  if(battleDone||!battle)return;battleDone=true;busy=true;const won=battle.result===true,mode=battle.mode,r=settle(s,won,mode,battle.round);saveNow();sound(won?'win':'hit');let heading=won?'ПОБЕДА!':'ПОРАЖЕНИЕ';if(stage&&won){stage.models.filter(m=>m.u.side===0&&m.u.hp>0).forEach(m=>{m.pose='victory';m.start=performance.now();m.duration=1650})}
  let text='<div class="result-pane" style="text-align:center;margin:15px 0">'+S.icon(won?4:5)+'<div class="result-win '+(!won?'result-lose':'')+'">'+heading+'</div><p>'+(won?'Твой отряд завоевал арену.':'Улучши отряд и попробуй снова.')+'</p><div style="display:flex;justify-content:center;margin:16px 0">'+rewardHTML(r)+'</div></div>'+Fest.results(s)+'<div class="stack"><div class="result-stat"><span>Раунды</span><b>'+battle.round+'</b></div><div class="result-stat"><span>'+(mode==='event'?'Очки события':'Трофеи')+'</span><b>'+(mode==='arena'?(won?38:-12):mode==='event'?(won?35:10):0)+'</b></div><button class="btn primary full" data-act="battle" data-mode="'+mode+'">Следующий бой</button><button class="btn full" data-act="backHome">В город</button></div>';
- const seq=sequence;setTimeout(()=>{if(seq===sequence&&screen==='battle')modal(won?'Награды получены':'Результат боя',text,true)},won?(fast?535:882):345);
+ const seq=sequence;waitTurn(()=>{if(seq===sequence&&screen==='battle')modal(won?'Награды получены':'Результат боя',text,true)},won?(fast?535:882):345);
 }
 function retreat(nav){if(battle&&!battleDone)M.forfeit(s,battle.mode,battle.round);battleDone=true;sequence++;battle=null;closeModal();saveNow();openScreen(nav||'home',true);}
 function importSave(file){if(!file)return;file.text().then(text=>{try{let x=JSON.parse(text);let valid=[1,2,3].includes(x.version)&&Array.isArray(x.team)&&x.team.length===4&&new Set(x.team.map(Number)).size===4&&x.team.every(id=>knownBeastId(id)&&x.owned?.[id])&&['gold','gems','essence','xp','trophies','wins','battles','stage'].every(k=>Number.isSafeInteger(x[k])&&x[k]>=0)&&Object.entries(x.owned).every(([id,o])=>knownBeastId(id)&&o.level>=1&&o.level<=15&&Array.isArray(o.ranks)&&o.ranks.length===4&&o.ranks.every(r=>Number.isInteger(r)&&r>=1&&r<=5))&&x.daily?.counters&&x.season&&Array.isArray(x.receipts);if(!valid)throw Error('Некорректный файл');s=M.normalizeState(x);saveNow();closeModal();openScreen('home',true);toast('Сохранение восстановлено');}catch(e){toast('Некорректный файл сохранения','error')}})}
@@ -615,8 +635,10 @@ async function handleSystem(el){
  case 'trialMore':ok=X.moreTrials(s);break;
  case 'trialClaim':ok=X.claimTrial(s,num);break;
  case 'eventPassClaim':ok=X.claimEventPass(s,num,paid);break;
- case 'eventPassBuy':modal('Пропуск Кубка','<p>Открывает платную дорожку на текущую неделю. Награды за пройденные этапы доступны сразу.</p><button class="btn warn full" data-system="eventPassConfirm">Активировать · ◆ 220</button>',true);return;
- case 'eventPassConfirm':ok=!bridge.pending.size&&X.activateEventPass(s);if(ok)closeModal();break;
+ case 'eventPassBuy':modal('Пропуск Кубка','<p>Открывает платную дорожку на текущую неделю. Награды за пройденные этапы доступны сразу.</p><button class="btn warn full" data-system="eventPassConfirm" data-event="'+M.eventInfo().id+'">Активировать · ◆ 220</button>',true);return;
+ case 'eventPassConfirm':
+  if(el.dataset.event!==M.eventInfo().id){closeModal();refresh();toast('Началась новая неделя. Проверь условия Кубка.');return;}
+  ok=!bridge.pending.size&&X.activateEventPass(s);if(ok)closeModal();break;
  case 'eventPassPage':eventPassPage=Math.max(0,Math.min(2,eventPassPage+delta));renderV3('eventpass');return;
  case 'fundClaim':ok=X.claimFund(s,num,paid);break;
  case 'fundBuy':modal('Фонд развития','<p>Постоянный доступ к дополнительным наградам за уровни аккаунта. Разовая покупка за игровую валюту.</p><button class="btn warn full" data-system="fundConfirm">Активировать · ◆ 800</button>',true);return;
@@ -640,6 +662,7 @@ async function handleSystem(el){
  }else fail();
 }
 document.addEventListener('click',async e=>{
+ if(paused||document.hidden)return;
  let v=e.target.closest('[data-system]');if(v){if(!v.disabled){sound();await handleSystem(v);}return;}let m=e.target.closest('[data-meta]');if(m){if(!m.disabled){sound();await handleMeta(m);}return;}let nav=e.target.closest('[data-nav]'),el=e.target.closest('[data-act]');if(nav&&(!el||nav===el||el.dataset.act==='shade')){if(battleDone&&screen==='battle'){sequence++;battle=null;closeModal();openScreen(nav.dataset.nav,true)}else{closeModal();openScreen(nav.dataset.nav)}sound();return;}
  if(!el)return;if(el.disabled)return;
  let a=el.dataset.act,id=el.dataset.id; if(a==='shade'&&e.target!==el)return;

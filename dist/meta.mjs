@@ -48,7 +48,7 @@ function eventState(now=Date.now()){return {id:eventInfo(now).id,points:0,battle
 export function defaults(now=Date.now()){
  let owned=Object.fromEntries([0,1,2,3,4,5,6,7].map(i=>[i,unitDefault()])),cardBook=Object.fromEntries([0,1,2,3,4,5,6,7].map(i=>[i,24]));
  return {version:3,sky:Star.newSky(weekKey(now),dateKey(now)),insight:40,marks:60,extra:X.createExtended(now),gold:4200,gems:220,essence:85,dust:150,keys:2,honor:0,eventCoins:0,tickets:5,xp:0,trophies:0,peakTrophies:0,wins:0,battles:0,stage:1,team:[0,1,2,3],owned,cardBook,wildcards:[20,8,0,0],runes:[],chests:[],reserve:{},reserveRun:null,accountClaims:[],roadClaims:[],collectionClaims:[],
- daily:{date:dateKey(now),claimed:false,counters:{},rewards:[],freeChest:false,adCount:0,exchange:{}},login:{last:null,day:0,cycle:0},
+ daily:{date:dateKey(now),claimed:false,passBase:0,counters:{},rewards:[],freeChest:false,adCount:0,exchange:{}},login:{last:null,day:0,cycle:0},
  weekly:{week:weekKey(now),counters:{},claimed:[],exchange:{}},season:seasonState(now),event:eventState(now),vip:{until:0,last:null},offers:{date:dateKey(now),claimed:[]},
  history:[],achievements:[],pity:{standard:0,premium:0,rune:0},mail:[{id:'welcome-v2',title:'Добро пожаловать на арену',text:'Стартовый набор Академии и сигил мастерства.',bundle:{gold:700,essence:12,chests:{scout:1},runes:[{stat:'atk',rarity:0}],wildcards:[8,4,0,0]},claimed:false,date:now}],transactions:[],purchases:{},receipts:[],settings:{sound:true,quality:'auto'}};
 }
@@ -114,13 +114,44 @@ export function load(){try{return normalizeState(JSON.parse(localStorage.getItem
 export const save=s=>{localStorage.setItem(SAVE_KEY,JSON.stringify(s));};
 export const vipActive=(s,now=Date.now())=>s.vip.until>now;
 function log(s,source,bundle){if(!source)return;s.transactions??=[];s.transactions.unshift({source,date:Date.now(),bundle:JSON.parse(JSON.stringify(bundle||{}))});s.transactions=s.transactions.slice(0,80);}
+// Snapshot earned prizes before clearing their progress. Opening the letter
+// later must not depend on the current rotation or on which slots are free.
+export function mailEarned(s,id,title,bundle,now){
+ if(!Object.keys(bundle).length||s.mail.some(m=>m.id===id))return;
+ s.mail.unshift({id,title,text:'Заработанные награды за прошлый период.',bundle,claimed:false,date:now});
+}
+function mailQuests(s,period,quests,claimed,id,title,now){
+ const bundle={};
+ for(const q of quests){
+  if(period.counters?.[q.id]>=q.target&&!claimed?.includes(q.id))mergeBundle(bundle,q.reward);
+ }
+ mailEarned(s,id,title,bundle,now);
+}
+function mailEventRoad(s,now){
+ const {id,points,claimed}=s.event,bundle={};
+ for(const q of EVENT_ROAD){
+  if(!(points>=q.points)||claimed?.includes(q.points))continue;
+  mergeBundle(bundle,q.bundle);
+  if(q.points===700){
+   const start=Number(/^event-([0-9]{1,14})$/.exec(id)?.[1]);
+   if(Number.isFinite(start))bundle.beasts=[eventInfo(start).featured.id];
+  }
+ }
+ mailEarned(s,'road-'+id,'Итоги дороги события',bundle,now);
+}
 export function syncCalendar(s,now=Date.now()){
  const day=dateKey(now),week=weekKey(now),si=seasonInfo(now),ei=eventInfo(now);
  Star.syncSky(s,week,day,now,mergeBundle);
- if(s.daily.date!==day)s.daily={date:day,claimed:false,counters:{},rewards:[],freeChest:false,adCount:0,exchange:{}};
- if(s.weekly.week!==week)s.weekly={week,counters:{},claimed:[],exchange:{}};
+ if(s.daily.date!==day){
+  mailQuests(s,s.daily,DAILY_QUESTS,s.daily.rewards,'daily-'+s.daily.date,'Задания дня',now);
+  s.daily={date:day,claimed:false,passBase:0,counters:{},rewards:[],freeChest:false,adCount:0,exchange:{}};
+ }
+ if(s.weekly.week!==week){
+  mailQuests(s,s.weekly,WEEKLY,s.weekly.claimed,'weekly-'+s.weekly.week,'Задания недели',now);
+  s.weekly={week,counters:{},claimed:[],exchange:{}};
+ }
  if(s.offers.date!==day)s.offers={date:day,claimed:[]};
- if(s.event.id!==ei.id){s.event=eventState(now);s.tickets=5;}
+ if(s.event.id!==ei.id){mailEventRoad(s,now);s.event=eventState(now);s.tickets=5;}
  if(s.event.ticketsDate!==day){s.event.ticketsDate=day;s.event.tickets=5;s.tickets=5;}
  else{s.event.tickets=Number.isFinite(s.event.tickets)?s.event.tickets:5;s.tickets=s.event.tickets;}
  if(s.season.id!==si.id){
@@ -472,5 +503,21 @@ export class PlatformAdapter{
    return count;
   }finally{this.pending.delete('restore');}
  }
- async rewarded(s,kind='gold'){syncCalendar(s);if(!this.supportsAds)throw Error('Реклама не подключена');if(s.daily.adCount>=5||!AD_REWARDS[kind]||this.pending.size)return false;this.pending.add('ad');try{if(await this.bridge.rewardedAd(kind)!==true)return false;s.daily.adCount++;reward(s,AD_REWARDS[kind],'Рекламная награда');return true;}finally{this.pending.delete('ad');}}
+ async rewarded(s,kind='gold'){
+  syncCalendar(s);
+  if(!this.supportsAds)throw Error('Реклама не подключена');
+  if(s.daily.adCount>=5||!Object.hasOwn(AD_REWARDS,kind)||this.pending.size)return false;
+  this.pending.add('ad');
+  try{
+   if(await this.bridge.rewardedAd(kind)!==true)return false;
+   // The video can end on a different UTC day. Reset tickets before the grant.
+   const next=this.persist?structuredClone(s):s;
+   syncCalendar(next);
+   if(next.daily.adCount>=5)return false;
+   next.daily.adCount++;
+   reward(next,AD_REWARDS[kind],'Рекламная награда');
+   if(this.persist){this.persist(next);Object.assign(s,next);}
+   return true;
+  }finally{this.pending.delete('ad');}
+ }
 }
