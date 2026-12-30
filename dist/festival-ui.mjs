@@ -111,10 +111,12 @@ export function marketOffer(s,id){
  const item=lot(id);
  if(!item||item.tab!=='daily')return null;
  const stock=M.marketStock(s,item),enough=M.canPay(s,item.cost);
- return {head:item.name,body:`<div class="stack">
+ const missing=Object.fromEntries(Object.entries(item.cost).filter(([key,n])=>n>s[key]).map(([key,n])=>[key,n-s[key]]));
+ return {head:item.name,insufficient:!!stock&&!enough,body:`<div class="stack">
   ${id==='daily_sakura'?'<div class="lot-art"></div><p>Королевский сундук попадёт в хранилище. Открой его за 4 ключа из набора или запусти таймер на 15 минут.</p>':''}
   ${currencies(item.bundle)}<b>Осталось сегодня · ${stock} / ${item.limit}</b>
-  <button class="btn primary" data-act="confirmLot" data-id="${id}" ${disabled(!stock||!enough)}>${!stock?'Раскуплено':(enough?'Купить · ':'Не хватает средств · ')+price(item.cost)}</button>
+  ${stock&&!enough?'<div class="shortfall" role="status">Не хватает '+price(missing)+'</div>':''}
+  <button class="btn primary" data-act="confirmLot" data-id="${id}" ${disabled(!stock||!enough)}>${!stock?'Раскуплено':'Купить · '+price(item.cost)}</button>
   ${!stock&&id==='daily_sakura'?'<button class="btn line" data-nav="vault">В хранилище</button>':''}
  </div>`};
 }

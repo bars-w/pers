@@ -4,6 +4,7 @@ const CACHE=PREFIX+'v20.0.0';
 const FILES=[
  "./",
  "./app.mjs",
+ "./sfx.mjs",
  "./feedback.mjs",
  "./festival.css",
  "./festival-ui.mjs",
@@ -281,7 +282,7 @@ const FILES=[
  "./art/shade/6.mjs",
  "./art/shade/7.mjs"
 ];
-const SHELL=['./index.html', './style.css', './meta.css', './game-v3.css', './sakura.css', './dawn.css', './imperial.css', './festival.css', './spring.css', './app.mjs', './feedback.mjs', './lighting.mjs', './platform.mjs', './art/avatar.webp', './art/city.webp', './art/tokens.webp', './art/navigation.webp', './art/400Regular.woff', './art/700Bold.woff', './starlight.mjs', './festival-ui.mjs', './cast.mjs', './sakura.mjs', './systems.mjs', './systems-ui.mjs', './meta.mjs', './meta-ui.mjs', './data.mjs', './battle.mjs', './reward-ui.mjs', './art/title.webp', './art/counter.webp', './art/engage.webp'];
+const SHELL=['./index.html', './style.css', './meta.css', './game-v3.css', './sakura.css', './dawn.css', './imperial.css', './festival.css', './spring.css', './app.mjs', './sfx.mjs', './feedback.mjs', './lighting.mjs', './platform.mjs', './art/avatar.webp', './art/city.webp', './art/tokens.webp', './art/navigation.webp', './art/400Regular.woff', './art/700Bold.woff', './starlight.mjs', './festival-ui.mjs', './cast.mjs', './sakura.mjs', './systems.mjs', './systems-ui.mjs', './meta.mjs', './meta-ui.mjs', './data.mjs', './battle.mjs', './reward-ui.mjs', './art/title.webp', './art/counter.webp', './art/engage.webp'];
 const url=f=>new URL(f,self.registration.scope).href;
 const catalogue=new Set(FILES.map(url));
 const pending=new Map();
