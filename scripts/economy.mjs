@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict';
 import * as M from '../dist/meta.mjs';
 import * as X from '../dist/systems.mjs';
-import * as B from '../dist/battle.mjs';
+import {withClock,playDay,start,sum,format,range,median} from './simulation.mjs';
 
 
-const N=Number(process.argv[2]||64), start=Date.UTC(2027,0,25), days=[1,7,14,28];
+const N=Number(process.argv[2]||64), days=[1,7,14,28];
 assert(Number.isInteger(N)&&N>0&&N<=10000);
 assert.equal(M.seasonInfo(start).start,start);
 const profiles=[
@@ -15,21 +15,10 @@ const profiles=[
  {name:'Клуб + алмаз',games:6,tier:2}
 ];
 const wallets=['gold','gems','essence','dust','keys','marks','honor','eventCoins','insight','tickets'];
-const sum=list=>list.reduce((a,b)=>a+b,0);
 const snap=s=>Object.fromEntries(wallets.map(k=>[k,s[k]]));
 const empty=()=>Object.fromEntries(wallets.map(k=>[k,0]));
-function random(seed){
- return ()=>{
-  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-  return seed/4294967296;
- };
-}
 function simulate({games,tier=0},seed,table,baseline=false){
- let time=start;
- const rng=random(seed);
- const originalClock=Date.now,originalRng=Math.random;
- try{
-  Date.now=()=>time;Math.random=rng;
+ return withClock(seed,clock=>{
   const s=M.defaults(),initial=snap(s),income=empty(),costs=empty(),out={};
   if(table)s.season.table=table;
   if(baseline)s.season.pace=1;
@@ -45,56 +34,10 @@ function simulate({games,tier=0},seed,table,baseline=false){
    }
    previous=current;
   }
-  function queue(){
-   for(const c of [...s.chests]){
-    if(c.readyAt&&c.readyAt<=time){
-     assert(M.openChest(s,c.id,time,rng));opened++;
-    }
-   }
-   for(const type of ['legend','royal','veteran','scout'])while(M.moveReserve(s,type)){}
-   if(M.activeChest(s))return;
-   const next=[...s.chests].sort((a,b)=>M.CHESTS[b.type].minRarity-M.CHESTS[a.type].minRarity)[0];
-   if(next)assert(M.startChest(s,next.id,time));
-  }
-  function collect(){
-   M.claimAllQuests(s);M.claimAllBonds(s);M.claimStars(s);
-   for(const q of M.ROAD)if(q.at<=s.peakTrophies)M.claimRoad(s,q.at);
-   for(const q of M.ACCOUNT_ROAD)if(q.level<=M.playerLevel(s))M.claimAccount(s,q.level);
-   for(const q of M.EVENT_ROAD)if(q.points<=s.event.points)M.claimEvent(s,q.points);
-   for(let i=1;i<=15&&i*50<=s.extra.eventPass.xp;i++)X.claimEventPass(s,i);
-   for(let t=0;t<=tier;t++){
-    for(let i=s.season[M.passKey(t)].length+1;i<=M.PASS_LEVELS&&M.passThreshold(i)<=s.season.xp;i++)assert(M.claimPass(s,i,t));
-   }
-   M.claimPassBonus(s);
-  }
   for(let day=1;day<=28;day++){
-   time=start+(day-1)*M.DAY+12*3600000;
-   M.syncCalendar(s,time);assert.equal(s.season.id,'season-2');account();
-   for(const m of s.mail)if(!m.claimed)M.mailbox(s,m.id);
-   M.daily(s);M.vipDaily(s);M.freeChest(s);
-   if(s.reserveRun)opened+=M.claimReserve(s,s.reserveRun.id,time,rng).count;
-   queue();account();
-   for(let i=0;i<games;i++){
-    const mode=i===0?'campaign':i===2?'event':'arena';
-    if(mode==='event'){assert(M.eventEntry(s));account();}
-    const battle=B.createBattle(s,mode,rng);
-    for(let step=0;battle.result===null;step++){
-     assert(step<220,'non-terminating battle');
-     const {skill,target}=B.decide(battle,rng);
-     assert(B.action(battle,skill.index,target.id,rng));B.advance(battle);
-    }
-    if(battle.round>25)maxRound++;
-    time+=120000;
-    M.settle(s,battle.result,mode,battle.round);
-    queue();account();
-   }
-   collect();account();
-   const byLevel=()=>[...s.team].sort((a,b)=>s.owned[a].level-s.owned[b].level);
-   if(byLevel().some(id=>s.owned[id].level<15))M.buyMarket(s,'daily_cards');
-   while(byLevel().some(id=>M.upgrade(s,id)))firstUpgrade||=day;
-   byLevel().some(id=>[0,1,2,3].some(i=>M.upgradeSkill(s,id,i)));account();
-   collect();queue();account();
-   if(!baseline)M.startReserve(s,time);
+   const result=playDay(s,clock,day,{games,baseline,account});
+   opened+=result.opened;maxRound+=result.maxRound;
+   if(result.upgrades)firstUpgrade||=day;
    const total=sum(s.team.map(id=>s.owned[id].level));
    if(total===lastLevel&&total<60)stuck++;
    lastLevel=total;
@@ -108,12 +51,8 @@ function simulate({games,tier=0},seed,table,baseline=false){
   }
   for(const k of wallets)assert.equal(initial[k]+income[k]-costs[k],s[k]);
   return out;
- }finally{Date.now=originalClock;Math.random=originalRng;}
+ });
 }
-const q=(xs,f=.5)=>[...xs].sort((a,b)=>a-b)[Math.ceil(xs.length*f)-1];
-const format=n=>String(+n.toFixed(2)).replace('.',',');
-const median=xs=>format(q(xs));
-const range=xs=>median(xs)+' ['+format(q(xs,.1))+'–'+format(q(xs,.9))+']';
 const avg=xs=>format(sum(xs)/xs.length);
 const cohort=(p,table,baseline=false)=>Array.from({length:N},(_,i)=>simulate(p,17001+i,table,baseline));
 const results=profiles.map(p=>cohort(p));
