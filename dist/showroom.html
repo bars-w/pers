@@ -155,9 +155,10 @@ footer{padding-top:10px;font-size:12px}
 </div></div>
 </section>
 </main>
-<script type="importmap">{"imports":{"bb/":"./"}}</script>
+<script type="importmap">{"imports":{"bb/":"./","./art/costume-shading.mjs":"./lighting.mjs"}}</script>
 <script type="module">
 import {T,makeCreature,animateCreature} from 'bb/creatures.mjs';
+import {lightHeroes} from 'bb/lighting.mjs';
 import {ROSTER,ROLES,getBeast} from 'bb/data.mjs';
 import {angleFor,periodFor,frameFor,profiles,framing} from 'bb/cast.mjs';
 import {melee,moveFor} from 'bb/motion.mjs';
@@ -188,10 +189,10 @@ const nav=ROSTER.map(b=>{
  button.dataset.id=b.id;
  button.innerHTML='<img alt=""><span>'+b.name+'<small>'+ROLES[b.role]+'</small></span>';
  button.querySelector('img').src=faceURL(b.id);
- button.onclick=()=>load(b.id);
+ button.onclick=()=>choose(b.id);
  $('nav').append(button);return button;
 });
-const step=delta=>load(ROSTER[(ROSTER.findIndex(b=>b.id===id)+delta+nav.length)%nav.length].id);
+const step=delta=>choose(ROSTER[(ROSTER.findIndex(b=>b.id===id)+delta+nav.length)%nav.length].id);
 $('#prev').onclick=()=>step(-1);
 $('#next').onclick=()=>step(1);
 $('nav').onkeydown=e=>{
@@ -266,6 +267,12 @@ let id=0,model,yaw,pitch,scale,paused=false,spin=false,slow=false,phase=0,dirty=
 const toggle=(s,v)=>$(s).setAttribute('aria-pressed',String(v));
 const pause=v=>{paused=v;$('#pause').textContent=v?'Продолжить':'Пауза'};
 function reset(){pairing(false);closeup=false;toggle('#closeup',false);trail.length=0;yaw=angleFor(id);pitch=.124;scale=1;phase=0;spin=false;toggle('#spin',false);slow=false;toggle('#slow',false);pause(false);dirty=true}
+let choice=0;
+async function choose(i){
+ const request=++choice;
+ await lightHeroes([i,partners[i]],()=>request===choice);
+ if(request===choice)load(i);
+}
 function load(i){
  if(model)scene.remove(model);
  id=i;
@@ -382,7 +389,7 @@ function tick(time){
  },phase*duration,index>=1&&index<=6?phase:0,trail);
 }
 const start=Number(location.hash.slice(1)||params.get('hero'));
-load(getBeast(start)?start:0);
+await choose(getBeast(start)?start:0);
 $('#character').click();resize();new ResizeObserver(resize).observe(stage);requestAnimationFrame(tick);
 </script>
 <!-- Three.js license: ./vendor/THREE-LICENSE -->

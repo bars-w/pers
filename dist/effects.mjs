@@ -101,9 +101,44 @@ function impact(c,x,y,r,e,t,p,ul){
  }
  glow(c,0,0,r*.401,color);c.restore()
 }
+// A projected crest follows the duelist's feet, beneath the model on both
+// backends. Its outer petals open during the wind-up of the selected move.
+function petalSeal(S,m,t,p){
+ const c=S.floor,color=tint[m.b.element]||'#ffcb56';
+ const {x,y}=S.point(m.m.position,-m.m.position.y);
+ const time=S.reduced?0:t,charge=S.cast&&!S.reduced?sin(PI*sat(p/.68)):0;
+ const r=Math.min(S.w*.446,S.size*(.47+charge*.047));
+ if(!(r>0))return;
+ c.save();c.translate(x,y);c.scale(1,.208);c.globalCompositeOperation='lighter';
+ c.globalAlpha=.72+charge*.24;
+ const aura=c.createRadialGradient(0,0,r*.29,0,0,r*1.03);
+ aura.addColorStop(0,'#ffb03b07');aura.addColorStop(.71,color+'8c');aura.addColorStop(.94,'#ffb93370');aura.addColorStop(1,'#ff7b1300');
+ c.fillStyle=aura;c.beginPath();c.arc(0,0,r*1.04,0,tau);c.fill();
+ arc(c,0,0,r*.94,'#ffc554',r*.028);
+ arc(c,0,0,r*.84,'#fff5b4',r*.013);
+ c.rotate(time*.31);const n=S.quality==='low'?8:12;
+ for(let i=0;i<n;i++){
+  const w=r*(.103+charge*.044);
+  c.rotate(tau/n);c.beginPath();c.moveTo(r*.38,0);
+  c.quadraticCurveTo(r*.57,w,r*.78,0);c.quadraticCurveTo(r*.57,-w,r*.38,0);
+  c.strokeStyle=i%2?color:'#ffd56d';c.lineWidth=r*.016;c.stroke();
+  c.fillStyle='#ffeda4';c.beginPath();c.arc(.94*r,0,r*.021,0,tau);c.fill();
+ }
+ c.restore();
+ if(S.reduced)return;
+ const count=S.quality==='low'?5:10;
+ c.save();c.globalCompositeOperation='lighter';
+ for(let i=0;i<count;i++){
+  const q=fract(i*.618+time*.53),a=i*2.39+time*.42;
+  c.globalAlpha=.91*sin(q*PI);
+  star(c,x+cos(a)*r*(.8+q*.16),y+sin(a)*r*.18-q*r*(.24+.25*charge),r*(.018+.016*charge),'#ffdf84');
+ }
+ c.restore();
+}
 export function effects(S,now,t,p,floorOnly=false){
  let {floor:l,fg:c,models,w,h,cast:q}=S,r=S.size,low=S.quality==='low';
  if(!floorOnly){if(!S.gpuFloor||S.mode==='single')l.clearRect(0,0,w,h);c.clearRect(0,0,w,h)}
+ if(S.mode==='single'&&models[0])petalSeal(S,models[0],t,p);
  if(!S.gpuFloor)for(let m of models){
   if(!m.m.visible)continue;
   const {x,y}=S.point(m.m.position,-m.m.position.y);
@@ -112,7 +147,7 @@ export function effects(S,now,t,p,floorOnly=false){
   g.addColorStop(0,'#100d22ce');g.addColorStop(.46,'#100d2285');g.addColorStop(1,'#100d2200');
   l.fillStyle=g;l.fillRect(-a,-a,a*2,a*2);l.restore();
   let active=m.id===S.active,target=S.targets.includes(m.id);
-  if(active||target||S.mode==='single'){
+  if(active||target){
    let color=active?'#ffdb68':target?'#ffdfae':m.b.e.color;
    l.save();l.shadowBlur=low?0:6;l.shadowColor=color;l.globalAlpha=target?.66:.87;
    arc(l,x,y,r*.377,color,active?2.7:1.6,.295);

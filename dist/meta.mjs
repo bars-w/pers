@@ -292,6 +292,7 @@ export function settle(s,won,mode,round){
 export function offers(s){syncCalendar(s);let seed=Number(dateKey().replaceAll('-',''));return [1,2,3].map((r,i)=>{let pool=ROSTER.filter(b=>b.rarity===r&&!EVENT_EXCLUSIVE.includes(b.id)),b=pool[(seed*(i+3)+i*7)%pool.length];return {b,cost:[65,105,175][i],claimed:s.offers.claimed.includes(b.id)};});}
 export function buyOffer(s,id){let o=offers(s).find(x=>x.b.id===id);if(!o||o.claimed||!pay(s,{gems:o.cost},'Зверёк дня'))return false;s.offers.claimed.push(id);grantBeast(s,id);return true;}
 export const MARKETS=[
+ {id:'daily_sakura',tab:'daily',name:'Сундук сакуры',cost:{gems:95},bundle:{chests:{royal:1},keys:4},limit:1},
  {id:'daily_gold',tab:'daily',name:'Кошель золота',cost:{gems:55},bundle:{gold:1400},limit:3},
  {id:'daily_essence',tab:'daily',name:'Эссенция навыков',cost:{gems:40},bundle:{essence:35},limit:2},
  {id:'daily_cards',tab:'daily',name:'Карты коллекции',cost:{gold:650},bundle:{wildcards:[12,4,0,0]},limit:1},
@@ -349,6 +350,23 @@ export class PlatformAdapter{
  get supportsPayments(){return typeof this.bridge?.purchase==='function'&&typeof this.bridge?.verifyReceipt==='function';}
  get supportsRestore(){return typeof this.bridge?.getPendingPurchases==='function'&&typeof this.bridge?.verifyReceipt==='function'&&!!this.persist;}
  get supportsAds(){return typeof this.bridge?.rewardedAd==='function';}
+ // Display-only quotes. Neither local prices nor text labels grant entitlements.
+ async catalog(now=Date.now()){
+  if(!this.supportsPayments||typeof this.bridge.getCatalog!=='function')return new Map();
+  if(this.quotes&&this.validUntil>now)return this.quotes;
+  if(this.priceRequest)return this.priceRequest;
+  const ids=new Set(PRODUCTS.map(p=>p.sku));
+  this.priceRequest=Promise.resolve().then(()=>this.bridge.getCatalog([...ids])).then(items=>{
+   const prices=new Map();
+   if(Array.isArray(items))for(const item of items){
+    const value=typeof item?.formattedPrice==='string'?item.formattedPrice.trim():'';
+    if(ids.has(item?.sku)&&value.length>0&&value.length<=40)prices.set(item.sku,value);
+   }
+   this.validUntil=now+300000;
+   return this.quotes=prices;
+  }).catch(()=>new Map()).finally(()=>this.priceRequest=null);
+  return this.priceRequest;
+ }
  async deliver(s,receipt,sku){
   const verified=await this.bridge.verifyReceipt(receipt);
   const id=receiptId(verified?.id);

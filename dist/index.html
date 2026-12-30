@@ -1,13 +1,15 @@
 <!DOCTYPE html>
 <html lang="ru"><head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="icon" href="./art/faces/0.webp"><meta name="theme-color" content="#131b2b"><title>BEAST//BREAK — Арена зверей</title>
+<meta charset="UTF-8"><meta name="beast-platform" content="web"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="./art/avatar.webp"><meta name="theme-color" content="#131b2b"><title>BEAST//BREAK — Арена зверей</title>
 <meta name="description" content="Тактические сражения 4 на 4. Собери коллекцию зверей, развивай навыки и покоряй арены.">
-<link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./meta.css"><link rel="stylesheet" href="./game-v3.css"><link rel="stylesheet" href="./sakura.css"><link rel="stylesheet" href="./dawn.css"><link rel="stylesheet" href="./imperial.css"><link rel="stylesheet" href="./festival.css"><link rel="preload" href="./art/dawn.webp" as="image"></head>
+<link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./meta.css"><link rel="stylesheet" href="./game-v3.css"><link rel="stylesheet" href="./sakura.css"><link rel="stylesheet" href="./dawn.css"><link rel="stylesheet" href="./imperial.css"><link rel="stylesheet" href="./festival.css"><link rel="preload" href="./art/city.webp" as="image"><link rel="stylesheet" href="./spring.css">
+<script type="importmap">{"imports":{"./art/costume-shading.mjs":"./lighting.mjs"}}</script>
+</head>
 <body>
 <div id="app">
 <header class="topbar">
-<button class="pilot" id="profileBtn" title="Профиль"><img src="./art/faces/0.webp" alt=""><small id="profileLevel">Ур. 1</small></button>
+<button class="pilot" id="profileBtn" title="Профиль"><img src="./art/avatar.webp" alt=""><small id="profileLevel">Ур. 1</small></button>
 <button data-nav="home" class="back-city" aria-label="Вернуться в город">‹</button>
 <div class="top-center"></div>
 <div class="funds"><button data-nav="shop" title="Золото"><i class="paint"></i><b id="gold">—</b><span>+</span></button>

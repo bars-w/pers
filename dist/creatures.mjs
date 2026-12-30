@@ -13,7 +13,10 @@ function costumeShadows(root,id,lod){
   if(o.name!=='cel')return;
   const c=o.geometry.attributes.color.array;
   for(let i=0;i<c.length;i+=3){
-   const shade=samples.charCodeAt(index++)/255;
+   // A warmer skylight fill keeps white fur and the pale side of
+   // cloth folds readable against the sunlit court.
+   const albedo=Math.max(c[i],c[i+1],c[i+2]);
+   const shade=samples.charCodeAt(index++)/255*(1-.29*albedo);
    if(o.geometry.attributes.uv?.getX(i/3)===-3)continue;
    c[i]*=1-.59*shade;
    c[i+1]*=1-.65*shade;

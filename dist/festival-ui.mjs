@@ -106,27 +106,48 @@ export function results(s) {
   return `<button class="after-bonds" data-act="sky"><span>Связь с отрядом <b>${sky.stars?'✦ +'+sky.stars+'　':''}›</b></span>
     <div>${sky.heroes.map(({id,gain,at,ready})=>`<span class="${ready?'lit':''}">${face(id)}${at===260?'★':'+'+gain}</span>`).join('')}</div></button>`;
 }
-export function storefront(s) {
-  const end=Date.parse(s.daily.date)+M.DAY;
-  return `<section class="storefront">
-    <button class="event-art" data-act="sky" data-style="eclipse">${sparks}
-      <small>КОЛЛЕКЦИЯ ОБРАЗОВ</small><strong>Затмение</strong><span>Для всех 20 героев</span>
-      <b class="sun">${s.sky.eclipse?'Выбрать героя':'Примерить'}　›</b>
-    </button>
-    <div class="shops"><button data-act="catalog" data-id="capsules">${icon(3)} Капсулы</button>
-      <button data-act="catalog" data-id="daily">${icon(0)} Обмен</button>
-      <button data-act="catalog" data-id="premium">${icon(5)} Премиум</button></div>
-    <section class="today">
-      <div class="paired"><strong>Герои дня</strong><small>Обновление · ${timer(end)}</small></div>
-      <div class="shop-heroes">${M.offers(s).map(({b,cost,claimed})=>`<button data-act="heroOffer" data-id="${b.id}" style="--aura:${RARITIES[b.rarity].color}"${disabled(claimed)}>
-       ${face(b.id)}<b>${b.name}</b><small>${s.owned[b.id]?'Дубликат':RARITIES[b.rarity].name}</small>
-       <span class="sun">${claimed?'Получено':resource('gems')+' '+cost}</span></button>`).join('')}</div>
-    </section>
-    <button class="gift-shop" ${s.daily.freeChest?'data-nav="vault"':'data-meta="freeChest"'}>${icon(8)}
-      <span><b>Ежедневный тайник</b><small>${s.daily.freeChest?'Открыть хранилище':'Бесплатный сундук'}</small></span><strong>${s.daily.freeChest?'Сундуки ›':'Забрать'}</strong></button>
-    <div class="shops more"><button data-nav="offers">Акции</button><button data-nav="fund">Фонд</button>
-      <button data-nav="choice">Контракты${s.extra.choice.length?' · '+s.extra.choice.length:''}</button><button data-meta="wallet">Кошелёк</button></div>
-  </section>`;
+const lot=id=>M.MARKETS.find(item=>item.id===id);
+export function marketOffer(s,id){
+ const item=lot(id);
+ if(!item||item.tab!=='daily')return null;
+ const stock=M.marketStock(s,item),enough=M.canPay(s,item.cost);
+ return {head:item.name,body:`<div class="stack">
+  ${id==='daily_sakura'?'<div class="lot-art"></div><p>Королевский сундук попадёт в хранилище. Открой его за 4 ключа из набора или запусти таймер на 15 минут.</p>':''}
+  ${currencies(item.bundle)}<b>Осталось сегодня · ${stock} / ${item.limit}</b>
+  <button class="btn primary" data-act="confirmLot" data-id="${id}" ${disabled(!stock||!enough)}>${!stock?'Раскуплено':(enough?'Купить · ':'Не хватает средств · ')+price(item.cost)}</button>
+  ${!stock&&id==='daily_sakura'?'<button class="btn line" data-nav="vault">В хранилище</button>':''}
+ </div>`};
+}
+export function storefront(s,tab='goods'){
+ const end=Date.parse(s.daily.date)+M.DAY,special=lot('daily_sakura'),available=M.marketStock(s,special);
+ const daily=[['daily_cards',13,'Карты','12 + 4'],['daily_gold',10,'Золото','1 400'],['daily_essence',9,'Эссенция','35']];
+ const goods=daily.map(([id,n,label,count])=>{
+  const item=lot(id),stock=M.marketStock(s,item);
+  return `<button class="goods" data-act="viewLot" data-id="${id}" ${disabled(!stock)}>
+    <b>${label}</b>${icon(n)}<strong>× ${count}</strong><span class="sun">${stock?price(item.cost):'Раскуплено'}</span></button>`;
+ }).join('');
+ const characters=()=>M.offers(s).map(({b,cost,claimed})=>`<button data-act="heroOffer" data-id="${b.id}" style="--aura:${RARITIES[b.rarity].color}"${disabled(claimed)}>
+  ${face(b.id)}<b>${b.name}</b><small>${s.owned[b.id]?'Дубликат':RARITIES[b.rarity].name}</small>
+  <span class="sun">${claimed?'Получено':resource('gems')+' '+cost}</span></button>`).join('');
+ return `<section class="storefront">
+  <h1 class="scroll-title">Магазин</h1>
+  <button class="fortune" data-act="viewLot" data-id="daily_sakura">
+   <strong>Сундук<br>сакуры</strong><small>+ 4 ключа</small>
+   <b class="sun">${available?price(special.cost):'В хранилище'}　›</b>${sparks}
+  </button>
+  <div class="shops"><button class="event-art" data-act="sky" data-style="eclipse">Образы</button>
+   <button data-act="catalog" data-id="daily">Обмен</button><button data-act="catalog" data-id="premium">Премиум</button></div>
+  <section class="today">
+   <div class="paired"><select aria-label="Предложения" id="storeSection">
+    <option value="goods">Товары дня</option><option value="heroes" ${tab==='heroes'?'selected':''}>Герои дня</option>
+   </select><small>До смены · ${timer(end)}</small></div>
+   <div class="shop-heroes">${tab==='heroes'?characters():goods}</div>
+  </section>
+  <button class="gift-shop" ${s.daily.freeChest?'data-nav="vault"':'data-meta="freeChest"'}>${icon(8)}
+   <span><b>Ежедневный тайник</b><small>${s.daily.freeChest?'Открыть хранилище':'Бесплатный сундук'}</small></span><strong>${s.daily.freeChest?'Сундуки ›':'Забрать'}</strong></button>
+  <div class="shops more"><button data-nav="offers">Акции</button><button data-nav="fund">Фонд</button>
+   <button data-nav="choice">Контракты${s.extra.choice.length?' · '+s.extra.choice.length:''}</button><button data-act="catalog" data-id="capsules">Капсулы</button></div>
+ </section>`;
 }
 export function offerDetail(s,id){
   const o=M.offers(s).find(q=>q.b.id===id);

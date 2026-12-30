@@ -3,3 +3,5 @@
 /design/build-v1[0-3]/
 *.blend[0-9]
 __pycache__/
+# Reproducible, disposable platform export directories.
+/out/

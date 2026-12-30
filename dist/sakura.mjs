@@ -11,8 +11,8 @@ export function home(s){
  const chest=(c,i)=>{
   if(!c){
    const gift=!s.daily.freeChest&&i===s.chests.length;
-   return `<button class="coffer ${gift?'gift':'empty'}" data-nav="vault">
-    ${gift?icon(8):'<i class="crest bronze"></i>'}<b>${gift?'Подарок':'Пусто'}</b></button>`;
+   return `<button class="coffer ${gift?'gift':'empty'}" ${gift?'data-meta="freeChest"':'data-nav="vault"'}>
+    ${gift?icon(8):`<i class="crest ${['bronze','veteran','royal','legend'][i]}"></i>`}<b>${gift?'Забрать':'Пусто'}</b></button>`;
   }
   const time=c.readyAt?c.readyAt<=Date.now()?'Забрать':`<span data-meta-countdown="${c.readyAt}">Таймер</span>`
    :Math.round(M.CHESTS[c.type].duration/60)+' мин';
@@ -25,7 +25,7 @@ export function home(s){
  return `<div class="city"><div class="art-layer"></div>
  <button class="meet-hero" data-act="detail" data-id="0" aria-label="Рассмотреть Искру в 3D"></button>
  <div class="petals" aria-hidden="true">${Array.from({length:15},(_,i)=>`<i style="left:${i*7.7%112-14}%;animation-delay:-${i*7.7}s;animation-duration:${8+i%6*1.6}s;--s:${.5+i%5*.23}"></i>`).join('')}</div>
- <img class="game-title" src="./art/logo.webp" alt="Beast Break">
+ <img class="game-title" src="./art/title.webp" alt="Beast Break">
  <button class="league-badge" data-meta="progressTab" data-id="road" aria-label="Трофейная дорога · ${rank.name} · ${fmt(trophy)}">
   <i class="crest"></i>${fmt(trophy)}</button>
  <div class="town-shortcuts">
@@ -43,36 +43,40 @@ export function home(s){
 export function rosterCard(s,b,act='detail',attrs=''){
  let o=s.owned[b.id],n=s.cardBook[b.id]||0,total=o?M.cardNeed(o.level,b.rarity):M.CARD_UNLOCK[b.rarity];
  let r=RARITIES[b.rarity];
- return `<button class="portrait-card tier${b.rarity} ${o?'':'silver'}" data-act="${act}" data-id="${b.id}" style="--rare:${r.color};--element:${b.e.color}" ${attrs}>
+ return `<button aria-label="${b.name} · ${o?'Уровень '+o.level:n+' из '+total+' карт'}" class="portrait-card tier${b.rarity} ${o?'':'silver'}" data-act="${act}" data-id="${b.id}" style="--rare:${r.color};--element:${b.e.color}" ${attrs}>
  ${face(b.id)}<span class="gem-mark">${b.e.icon}</span><b class="grade">${o?'Ур. '+o.level:n+'/'+total}</b>
  <span class="ribbon">${b.name}</span><span class="starrow">${o?'<span class="shine-stars">'+'★'.repeat(o.stars)+'</span>'+'☆'.repeat(5-o.stars):r.name}</span>
  ${M.canUpgrade(s,b.id)?'<span class="ready-dot" title="Можно улучшить">+</span>':''}</button>`
 }
 const classLabels={assault:'Штурмовики',tank:'Защитники',support:'Поддержка',control:'Контроль'};
-const crests={
- assault:'M12 2l2.2 4.4-.7 9h3v2H13V21h-2v-3.6H7.5v-2h3l-.7-9z',
- tank:'M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5zm0 3v14c3-2 5.5-5 5.5-8V7z',
- support:'M12 21C10 19 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-8 11-10 13zM10.5 8v3H8v3h2.5v2.5h3V14H16v-3h-2.5V8z',
- control:'M13 1L4 14h6l-1 9L20 9h-7z'
-};
-const crest=role=>`<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="${crests[role]}"/></svg>`;
-export function collection(s,filter='all',element='all',role='all'){
- const matches=b=>(filter==='all'||filter==='owned'&&s.owned[b.id]||filter==='locked'&&!s.owned[b.id])&&(element==='all'||b.element===element);
- const groups=Object.keys(ROLES).filter(k=>role==='all'||role===k).map(k=>{
-  const list=ROSTER.filter(b=>b.role===k&&matches(b));
-  if(!list.length)return '';
-  return `<div class="role-group" data-kind="${k}"><h2>${crest(k)}${classLabels[k]}</h2>
-   <div class="roster-grid">${list.map(b=>rosterCard(s,b)).join('')}</div></div>`;
- }).join('');
- const categories=[['all','Все роли'],['assault','Атака'],['tank','Защита'],['support','Помощь'],['control','Контроль']];
- return `<div class="index-view">
- <div class="index-title"><h1>Открыто <small>${Object.keys(s.owned).length}/${ROSTER.length}</small></h1><button class="party-link" data-nav="team" aria-label="Открыть отряд">
-  ${s.team.map(face).join('')}<b>Отряд ›</b></button></div>
- <div class="sorter">${[['all','Все'],['owned','Открытые'],['locked','Закрытые']].map(([key,title])=>`<button class="${key===filter?'on':''}" data-act="filter" data-filter="${key}" aria-pressed="${key===filter}">${title}</button>`).join('')}
- <select id="elementFilter" aria-label="Стихия"><option value="all">Стихии</option>${ELEMENTS.map(e=>`<option value="${e.id}" ${element===e.id?'selected':''}>${e.icon} ${e.name}</option>`).join('')}</select></div>
- <div class="role-filter" role="group" aria-label="Роль героя">${categories.map(([key,label])=>`<button data-act="roleFilter" data-kind="${key}" aria-pressed="${role===key}">${key==='all'?'':crest(key)}${label}</button>`).join('')}</div>
- <div class="hero-scroll" tabindex="0" aria-label="Список героев">${groups||'<div class="empty-heroes"><p>Нет героев с такими фильтрами</p><button class="btn primary" data-act="clearFilters">Сбросить фильтры</button></div>'}</div>
- <div class="subnav"><button data-nav="keeper">Хранители</button><button data-nav="forge">Сигилы</button><button data-nav="choice">Контракты</button></div></div>`;
+export function collectionFilters(filter,element,role){
+ const select=(title,id,list,value)=>`<label>${title}<select id="${id}">${list.map(([k,label])=>`<option value="${k}" ${k===value?'selected':''}>${label}</option>`).join('')}</select></label>`;
+ return `<div class="stack catalogue-tools">
+  ${select('Доступ','ownedFilter',[['all','Все герои'],['owned','Открытые'],['locked','Закрытые']],filter)}
+  ${select('Роль','roleFilter',[['all','Все роли'],...Object.entries(classLabels)],role)}
+  ${select('Стихия','elementFilter',[['all','Все стихии'],...ELEMENTS.map(e=>[e.id,e.name])],element)}
+  <button class="btn primary" data-act="applyFilters">Показать</button>
+  <button class="btn line" data-act="clearFilters">Сбросить фильтры</button>
+  <div class="row wrap"><button class="btn" data-nav="keeper">Хранители</button><button class="btn" data-nav="forge">Сигилы</button><button class="btn" data-nav="choice">Контракты</button></div></div>`;
+}
+export function collection(s,filter='all',element='all',role='all',page=0){
+ const filtered=[filter,element,role].some(x=>x!=='all');
+ const list=ROSTER.filter(b=>(filtered||!s.team.includes(b.id))&&
+  (filter==='all'||filter==='owned'&&s.owned[b.id]||filter==='locked'&&!s.owned[b.id])&&
+  (element==='all'||b.element===element)&&(role==='all'||b.role===role));
+ const size=9,pages=Math.max(1,Math.ceil(list.length/size)),current=Math.max(0,Math.min(pages-1,page));
+ const party=filtered?'':`<section class="book-party"><button class="party-title" data-nav="team">Отряд　›</button>
+   <div>${s.team.map(id=>rosterCard(s,getBeast(id))).join('')}</div></section>`;
+ const entries=list.slice(current*size,(current+1)*size);
+ const nav=(delta,label)=>`<button data-act="bookPage" data-id="${current+delta}" aria-label="${label}" ${current+delta<0||current+delta>=pages?'disabled':''}>${delta<0?'‹':'›'}</button>`;
+ return `<div class="hero-book ${filtered?'filtered':''}">
+  <h1 class="scroll-title">Коллекция</h1>
+  ${party}
+  <section class="book-reserve">${entries.map(b=>rosterCard(s,b)).join('')||'<button class="btn empty-heroes" data-act="clearFilters">Нет совпадений · Сбросить фильтры</button>'}</section>
+  <div class="book-tools">
+   <button data-act="bookFilters">${filtered?'Фильтры •':'Фильтры'}　${Object.keys(s.owned).length}/${ROSTER.length}</button>
+   <div>${nav(-1,'Назад')}<b aria-live="polite">${current+1} / ${pages}</b>${nav(1,'Дальше')}</div>
+  </div></div>`;
 }
 export function previewBar(b,s){
  return `<div class="show-moves">${b.skills.map((skill,i)=>`<button data-act="preview" title="${skill.name}" aria-label="Показать навык — ${skill.name}" data-skill="${i}">${skillMark(b,i)}<small>${s.owned[b.id]?.level>=skill.unlock?'Ур. '+s.owned[b.id].ranks[i]:'с ур. '+skill.unlock}</small></button>`).join('')}</div><span class="try-move">Нажми на навык для просмотра</span>`

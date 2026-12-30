@@ -58,7 +58,7 @@ const assert=require('node:assert/strict');
     await p.locator('#outfit').selectOption('classic');
     assert.equal(await p.locator('#spar').getAttribute('aria-pressed'),'true');
     await click('#spar');await click('nav [data-id="2"]');
-    assert.equal(await p.locator('h1').innerText(),'Нери');
+    await p.waitForFunction(()=>document.querySelector('h1').innerText==='Нери');
     assert.deepEqual(errors,[]);
    }
    console.log('Both inspection builds loaded, switched styles and demonstrated partner moves');return;

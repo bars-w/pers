@@ -4,7 +4,7 @@
  --rim:inset 0 0 0 1px #8f481b, inset 0 2px 3px #fff2ae,0 2px 0 #572d20,0 4px 5px #1a0e37a3;
  --lacquer:linear-gradient(#422758,#231838 78%,#362050);
 }
-.crest{display:block;aspect-ratio:1;flex:none;background:url(art/dock.webp) no-repeat 0 0 / 300% 300%;pointer-events:none}
+.crest{display:block;aspect-ratio:1;flex:none;background:url(art/navigation.webp) no-repeat 0 0 / 300% 300%;pointer-events:none}
 [data-nav=collection] .crest{background-position:50% 0}
 [data-nav=home] .crest{background-position:100% 0}
 [data-nav=team] .crest{background-position:0 50%}
@@ -40,7 +40,7 @@
 #app .top-center{color:#fff3ce;text-shadow:0 2px #180728}
 #app:not([data-page=home]) .topbar{background:var(--lacquer);border-bottom:2px solid #cb8a4c}
 #app .funds button b{max-width:19vw;overflow:hidden;text-overflow:ellipsis}
-#app .city .art-layer{background:#5277bd url(art/dawn.webp) center 42% / cover no-repeat}
+#app .city .art-layer{background:#5277bd url(art/city.webp) center 42% / cover no-repeat}
 .city .game-title{width:min(37vw,22vh,270px);left:50%;translate:-50%;top:calc(var(--head) + 1%);filter:drop-shadow(0 4px 3px #2c10366b);pointer-events:none}
 .city .league-badge,.city .chapter,.city .quick b,.city .quick:before {
  background:var(--lacquer);border:2px solid var(--brass);box-shadow:var(--rim);

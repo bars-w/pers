@@ -1,4 +1,6 @@
-const CACHE='beastbreak-v16.0.0';
+// Everything in FILES is cacheable. Only the small city shell is required on install.
+const PREFIX='beastbreak@'+self.registration.scope+'#';
+const CACHE=PREFIX+'v17.0.0';
 const FILES=[
  "./",
  "./app.mjs",
@@ -184,12 +186,9 @@ const FILES=[
  "./art/rigframes/55.webp",
  "./art/rigframes/55-1.webp",
  "./art/rigframes/55-2.webp",
- "./art/dock.webp",
  "./arena.mjs",
  "./art/400Regular.woff",
  "./art/700Bold.woff",
- "./art/brand.webp",
- "./art/extra.webp",
  "./art/faces/0.webp",
  "./art/faces/1.webp",
  "./art/faces/14.webp",
@@ -216,16 +215,13 @@ const FILES=[
  "./art/faces/60.webp",
  "./art/faces/7.webp",
  "./art/gate.webp",
- "./art/icons.webp",
  "./art/moon.webp",
- "./art/moves.webp",
  "./battle.mjs",
  "./creatures.mjs",
  "./atelier.mjs",
  "./art/costume-shading.mjs",
  "./portrait-sculpt.mjs",
  "./choreography.mjs",
- "./art/logo.webp",
  "./imperial.css",
  "./art/engage.webp",
  "./art/heading.webp",
@@ -249,12 +245,110 @@ const FILES=[
  "./systems-ui.mjs",
  "./systems.mjs",
  "./vendor/three.core.min.js",
- "./vendor/three.module.min.js"
+ "./vendor/three.module.min.js",
+ "./lighting.mjs",
+ "./platform.mjs",
+ "./spring.css",
+ "./art/city.webp",
+ "./art/avatar.webp",
+ "./art/navigation.webp",
+ "./art/title.webp",
+ "./art/tokens.webp",
+ "./art/resources.webp",
+ "./art/abilities.webp",
+ "./art/valley.webp",
+ "./art/fortune.webp",
+ "./art/alliance.webp",
+ "./art/shade/0.mjs",
+ "./art/shade/1.mjs",
+ "./art/shade/14.mjs",
+ "./art/shade/17.mjs",
+ "./art/shade/2.mjs",
+ "./art/shade/20.mjs",
+ "./art/shade/22.mjs",
+ "./art/shade/28.mjs",
+ "./art/shade/3.mjs",
+ "./art/shade/33.mjs",
+ "./art/shade/36.mjs",
+ "./art/shade/4.mjs",
+ "./art/shade/40.mjs",
+ "./art/shade/45.mjs",
+ "./art/shade/5.mjs",
+ "./art/shade/51.mjs",
+ "./art/shade/54.mjs",
+ "./art/shade/55.mjs",
+ "./art/shade/6.mjs",
+ "./art/shade/7.mjs"
 ];
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('beastbreak-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
-self.addEventListener('fetch',e=>{
- if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;
- if(new URL(e.request.url).pathname.includes('/art/rigframes/')){e.respondWith(caches.open(CACHE).then(async c=>{let old=await c.match(e.request);if(old)return old;let r=await fetch(e.request);if(r.ok)await c.put(e.request,r.clone());return r}));return;}
- e.respondWith(fetch(e.request).catch(()=>caches.match(e.request,{ignoreSearch:new URL(e.request.url).pathname.endsWith('/showroom.html')}).then(r=>r||new Response('Offline',{status:503}))));
+const SHELL=['./index.html', './style.css', './meta.css', './game-v3.css', './sakura.css', './dawn.css', './imperial.css', './festival.css', './spring.css', './app.mjs', './lighting.mjs', './platform.mjs', './art/avatar.webp', './art/city.webp', './art/tokens.webp', './art/navigation.webp', './art/400Regular.woff', './art/700Bold.woff', './starlight.mjs', './festival-ui.mjs', './cast.mjs', './sakura.mjs', './systems.mjs', './systems-ui.mjs', './meta.mjs', './meta-ui.mjs', './data.mjs', './battle.mjs', './reward-ui.mjs', './art/title.webp', './art/counter.webp', './art/engage.webp'];
+const url=f=>new URL(f,self.registration.scope).href;
+const catalogue=new Set(FILES.map(url));
+const pending=new Map();
+async function asset(cache,key,policy='default'){
+ const hit=await cache.match(key);
+ if(hit)return hit;
+ if(!pending.has(key)){
+  pending.set(key,fetch(key,{cache:policy}).then(async response=>{
+   if(response.ok&&!response.redirected){
+    try{await cache.put(key,response.clone())}catch{/* Storage pressure must not stop play. */}
+   }
+   return response;
+  }).finally(()=>pending.delete(key)));
+ }
+ return (await pending.get(key)).clone();
+}
+async function batches(cache,items,limit,policy,onDone=()=>{}){
+ const queue=items.slice();
+ async function work(){
+  while(queue.length){
+   const key=url(queue.shift());
+   const result=await asset(cache,key,policy);
+   if(!result.ok||!(await cache.match(key)))throw Error('Missing asset');
+   onDone();
+  }
+ }
+ await Promise.all(Array.from({length:limit},work));
+}
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+ const cache=await caches.open(CACHE);
+ // Reuse HTTP responses from this launch. Revalidate when replacing a release.
+ await batches(cache,SHELL,3,self.registration.active?'reload':'force-cache');
+ await self.skipWaiting();
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ const keys=await caches.keys();
+ await Promise.all(keys.filter(k=>k!==CACHE&&(k.startsWith(PREFIX)||
+  (new URL(self.registration.scope).pathname==='/'&&k==='beastbreak-v16.0.0'))).map(k=>caches.delete(k)));
+ await self.clients.claim();
+})()));
+self.addEventListener('fetch',event=>{
+ const req=event.request,u=new URL(req.url);
+ if(req.method!=='GET'||u.origin!==self.location.origin||req.headers.has('range'))return;
+ if(req.mode==='navigate')u.search='';
+ const key=u.href===url('./')?url('./index.html'):u.href;
+ if(!catalogue.has(key))return;
+ event.respondWith((async()=>{
+  try{return await asset(await caches.open(CACHE),key)}
+  catch{return fetch(req)}
+ })());
+});
+let pack;
+const listeners=new Set();
+self.addEventListener('message',event=>{
+ const port=event.ports[0];
+ if(event.data?.type!=='offline'||!port)return;
+ listeners.add(port);
+ if(!pack)pack=(async()=>{
+  const files=FILES.filter(f=>f!=='./');
+  let done=0;
+  const report=(finished=false,ok=true)=>{
+   for(const channel of listeners)channel.postMessage({done,total:files.length,finished,ok});
+  };
+  try{
+   await batches(await caches.open(CACHE),files,2,'force-cache',()=>{done++;report()});
+   report(true);
+  }catch{report(true,false)}
+  finally{listeners.clear();pack=null}
+ })();
+ event.waitUntil(pack);
 });

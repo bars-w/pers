@@ -18,8 +18,17 @@ const city=home(save);
 assert.equal(city.match(/class="coffer /g).length,4);
 for(const mode of ['campaign','arena'])assert(city.includes('data-mode="'+mode+'"'));
 for(const status of ['all','owned','locked']){
- const html=collection(save,status);
- const found=Array.from(html.matchAll(/data-act="detail" data-id="(\d+)"/g),m=>Number(m[1]));
+ const found=[];
+ let page=0,more;
+ do{
+  const html=collection(save,status,'all','all',page);
+  const section=page?html.split('class="book-reserve"')[1]:html;
+  const ids=Array.from(section.matchAll(/data-act="detail" data-id="(\d+)"/g),m=>Number(m[1]));
+  assert(ids.length<=(page===0&&status==='all'?13:9));
+  found.push(...ids);
+  more=html.includes('aria-label="Дальше" >');
+  assert(++page<=3);
+ }while(more);
  const expected=ROSTER.filter(b=>status==='all'||!!save.owned[b.id]===(status==='owned'));
  assert.deepEqual(found.sort((a,b)=>a-b),expected.map(b=>b.id));
 }

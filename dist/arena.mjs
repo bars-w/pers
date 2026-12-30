@@ -109,7 +109,7 @@ export class Stage{
    this.host.dataset.backend=this.backend='cpu-model';
   }else if(this.soft){m=new T.Group();m.userData.rig={};}
   else{m=batchRig(makeCreature(b,{style,detail:this.mode==='single',lod:this.mode==='single'?(this.quality==='low'?0:2):QUALITY[this.quality].lod}),{outline:this.mode==='single'&&this.quality!=='low'});}
-  let rec={m,b,u,style,id:u?u.id:b.id,rot:this.mode==='single'?angleFor(b.id):-.37,scale:m.scale.x,base:v(),pose:null,atlas,phase:0};
+  let rec={m,b,u,style,id:u?u.id:b.id,rot:this.mode==='single'?(b.id===0?.89:angleFor(b.id)):-.37,scale:m.scale.x,base:v(),pose:null,atlas,phase:0};
   this.units.add(m);this.models.push(rec);
   if(!this.soft){
    const shadow=new T.Mesh(new T.PlaneGeometry(2.1,2.1),new T.MeshBasicMaterial({map:this.shadowTexture,transparent:true,depthWrite:false,opacity:.85}));shadow.rotation.x=-PI/2;shadow.renderOrder=2;
@@ -307,7 +307,9 @@ export class Stage{
   this.raf=requestAnimationFrame(this.loop)
  }
  dispose(){
-  this.disposed=true;this.inputAbort.abort();this.observer.disconnect();this.intersection?.disconnect();cancelAnimationFrame(this.raf);this.gpuTimer?.dispose();this.shadowTexture?.dispose();disposeTree(this.world);disposeTree(this.units);disposeTree(this.shadows);this.renderer.dispose();this.renderer.forceContextLoss?.();this.host.replaceChildren()
+  this.disposed=true;this.inputAbort.abort();this.observer.disconnect();this.intersection?.disconnect();cancelAnimationFrame(this.raf);this.gpuTimer?.dispose();this.shadowTexture?.dispose();disposeTree(this.world);disposeTree(this.units);disposeTree(this.shadows);this.renderer.dispose();this.renderer.forceContextLoss?.();
+  // A cancelled, slow load can finish after a new scene has taken over the host.
+  for(const node of [this.terrain.canvas,this.floor.canvas,this.renderer.domElement,this.fg.canvas,this.monitorEl])node?.remove();
  }
 
 }

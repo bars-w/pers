@@ -4,6 +4,14 @@ Original local-first browser game. No mandatory backend, subscription, analytics
 ## Run
 Serve the `dist/` directory on any static HTTPS web host. Locally run `python3 -m http.server 8080 --directory dist` and open http://localhost:8080. The optional service worker caches the client after the first visit so it can also load offline. No build step, CDN, or npm install required.
 
+## Sakura Valley (v17)
+
+[Six in-game screenshots, Russian setup guide, performance measurements and platform integration](design/build-v17/README.md)
+
+Run `node scripts/build.mjs all` to export web, VK Games, Playgama and Android WebView files under `out/`. The city shell stays under a 1 MB raw asset budget. Characters, battle geometry, animation sheets and other destinations load on demand. A full offline download is available from the web settings. The Android export contains web assets for a future native wrapper.
+
+Run `node tests/spring-v17.mjs` and `node tests/browser-v17.cjs` after the export. For the latter, make `playwright-core` available to Node and set `CHROME_BIN` to Chromium.
+
 ## Constellations (v16)
 
 [Russian guide and payment integration](design/build-v16/README.md) · [Jade](design/build-v16/jade.jpg) · [Eclipse](design/build-v16/eclipse.jpg) · [Offline 3D viewer](design/build-v16/showroom.html)
@@ -111,7 +119,7 @@ The city has an illustrated background and animated falling petals. Collection p
 `tests/meta-v3.mjs`: v2 migration, guardian bonuses, sanctuary, reserve expeditions, trials, 30 event pass and 40 fund rewards, 15 SKUs, daily reset, UI and 120 additional battle simulations.
 
 ## Data boundary / real monetization
-The build is fully playable without payments or internet after assets load. Ads and real-money purchases are **disabled by design** until an actual distribution platform is chosen. The shop uses earned virtual currencies; no credit card or payment details are collected.
+The web build is playable without payments. Download the optional offline pack in Settings for full offline play. Ads and real-money purchases are **disabled by design** until an actual distribution platform is chosen. The shop uses earned virtual currencies; no credit card or payment details are collected.
 
 Inject a trusted SDK bridge as `window.BeastBreakPlatform` prior to loading `app.mjs`:
 ```js

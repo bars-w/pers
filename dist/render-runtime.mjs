@@ -32,6 +32,29 @@ export function atlasBounds(id){
  const y=id===2?2.31:2.18;
  return {x:id===0?2.433:id===1||id===3?1.965:y*W/H,y};
 }
+// Keep only two large transfers active, letting a new attack jump ahead of
+// idle poses. Ignore queued views evicted from the eight-direction LRU.
+const strips=[];
+let inFlight=0;
+function pump(){
+ while(inFlight<2&&strips.length){
+  const {key,atlas,img,url}=strips.shift();
+  if(atlasCache.get(key)!==atlas)continue;
+  inFlight++;
+  img.onload=img.onerror=()=>{
+   img.onload=img.onerror=null;
+   inFlight--;pump();
+  };
+  img.src=url;
+ }
+}
+function queueStrip(key,atlas,acting){
+ const img=acting?atlas.image:atlas.stance;
+ const url='./art/'+(acting?'rigframes/':'stances/')+key+'.webp';
+ const item={key,atlas,img,url};
+ if(acting)strips.unshift(item);else strips.push(item);
+ pump();
+}
 function loadAtlas(id,dir=0,acting=false){
  const key=String(id)+(dir?'-'+dir:'');
  let a=atlasCache.get(key);
@@ -39,13 +62,13 @@ function loadAtlas(id,dir=0,acting=false){
  else{
   a={image:new Image(),stance:new Image(),portrait:new Image()};
   a.stance.decoding=a.image.decoding=a.portrait.decoding='async';
-  a.stance.src='./art/stances/'+key+'.webp';
   a.portrait.src='./art/faces/'+id+'.webp';
  }
- // A high-resolution rest strip is 3.6 MiB decoded. Leave the heavier
- // action sheet compressed until the first action in this direction.
- if((acting||a.stance.complete&&!a.stance.naturalWidth)&&!a.image.src)a.image.src='./art/rigframes/'+key+'.webp';
  atlasCache.set(key,a);if(atlasCache.size>8)atlasCache.delete(atlasCache.keys().next().value);
+ if(!a.restQueued){a.restQueued=true;queueStrip(key,a,false)}
+ if(!a.actionQueued&&(acting||a.stance.src&&a.stance.complete&&!a.stance.naturalWidth)){
+  a.actionQueued=true;queueStrip(key,a,true);
+ }
  return a;
 }
 export class SpriteRenderer{
