@@ -75,10 +75,10 @@ export const TRIALS=[{name:'Испытание скорости',desc:'Прот�
 export function trialEntry(s){M.syncCalendar(s);let q=s.extra.trial;if(q.attempts<=0||q.stage>=TRIALS.length)return false;q.attempts--;return true;}
 export function trialResult(s,won){let q=s.extra.trial;if(won&&q.stage<TRIALS.length)q.stage++;return {marks:won?25+q.stage*5:6,insight:won?12:3,sanctuaryXP:won?45:10};}
 export function trialReward(i){return i===5?{choice:[2],gems:60,keeperFragments:{moon:15},insight:50}:i===3?{chests:{royal:1},keeperFragments:{storm:12},gems:20}:{marks:30+10*i,insight:10*i,keeperFragments:{[KEEPERS[i%4].id]:8},gold:250*i};}
-export function claimTrial(s,i){let q=s.extra.trial;if(i<1||i>q.stage||q.claimed.includes(i))return false;q.claimed.push(i);M.reward(s,trialReward(i),'Испытание '+i);return true;}
+export function claimTrial(s,i){let q=s.extra.trial;if(!Number.isInteger(i)||i<1||i>q.stage||q.claimed.includes(i))return false;q.claimed.push(i);M.reward(s,trialReward(i),'Испытание '+i);return true;}
 export function moreTrials(s){let q=s.extra.trial;if(q.attempts>=5||q.stage>=5||!M.pay(s,{gems:30},'Попытки испытаний'))return false;q.attempts+=2;return true;}
 export const eventReward=(i,paid)=>paid?(i%5===0?{choice:[i===15?3:2],keeperFragments:{moon:10},insight:40}:{eventCoins:35+i*2,insight:12+i,chests:i%3===0?{veteran:1}:{}}):(i%5===0?{chests:{royal:1},gems:15,keeperFragments:{[KEEPERS[(i/5)%5].id]:10}}:{gold:150+i*20,marks:8+i,insight:5+i});
-export function claimEventPass(s,i,paid=false){let q=s.extra.eventPass,key=paid?'paid':'free';if(i<1||i>15||q.xp<i*50||paid&&!q.premium||q[key].includes(i))return false;q[key].push(i);M.reward(s,eventReward(i,paid),'Награда событийного пропуска');return true;}
+export function claimEventPass(s,i,paid=false){let q=s.extra.eventPass,key=paid?'paid':'free';if(!Number.isInteger(i)||i<1||i>15||q.xp<i*50||paid&&!q.premium||q[key].includes(i))return false;q[key].push(i);M.reward(s,eventReward(i,paid),'Награда событийного пропуска');return true;}
 export function activateEventPass(s,verified=false){let q=s.extra.eventPass;if(q.premium||!verified&&!M.pay(s,{gems:220},'Пропуск события'))return false;q.premium=true;return true;}
 export const FUND_LEVELS=Array.from({length:20},(_,i)=>2+i*2);
 export function fundReward(l,p){return p?{gems:35+l*4,insight:15+l,choice:l%10===0?[3]:[],wildcards:[l*2,l,l/2|0,Math.floor(l/5)]}:{gold:l*120,insight:8+l,marks:20,chests:l%10===0?{royal:1}:{}};}

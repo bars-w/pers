@@ -43,11 +43,11 @@ export function eventInfo(now=Date.now()){
  let start=Date.parse(weekKey(now)),n=Math.max(0,Math.floor((start-SEASON_ANCHOR)/(7*DAY))),kind=n%3;
  return {id:'event-'+start,number:n+1,start,end:start+7*DAY,kind,name:['Кубок резонанса','Охота на хранителей','Шторм стихий'][kind],desc:['Уязвимости дают больше заряда Разлома.','Защитники получают дополнительное здоровье.','Все бойцы начинают с повышенной энергией.'][kind],element:ELEMENTS[n%ELEMENTS.length],featured:getBeast(EVENT_EXCLUSIVE[n%EVENT_EXCLUSIVE.length])};
 }
-function seasonState(now=Date.now()){let i=seasonInfo(now);return {id:i.id,xp:0,tier:0,premium:false,free:[],paid:[],diamond:[],bonusClaimed:0};}
+function seasonState(now=Date.now()){let i=seasonInfo(now);return {id:i.id,table:i.number>=2?2:1,pace:i.number>=2?2:1,xp:0,tier:0,premium:false,free:[],paid:[],diamond:[],bonusClaimed:0};}
 function eventState(now=Date.now()){return {id:eventInfo(now).id,points:0,battles:0,wins:0,claimed:[],ticketsDate:dateKey(now),tickets:5,exchange:{}};}
 export function defaults(now=Date.now()){
  let owned=Object.fromEntries([0,1,2,3,4,5,6,7].map(i=>[i,unitDefault()])),cardBook=Object.fromEntries([0,1,2,3,4,5,6,7].map(i=>[i,24]));
- return {version:3,sky:Star.newSky(weekKey(now),dateKey(now)),insight:40,marks:60,extra:X.createExtended(now),gold:4200,gems:220,essence:85,dust:150,keys:2,honor:0,eventCoins:0,tickets:5,xp:0,trophies:0,peakTrophies:0,wins:0,battles:0,stage:1,team:[0,1,2,3],owned,cardBook,wildcards:[20,8,0,0],runes:[],chests:[],reserve:{},accountClaims:[],roadClaims:[],collectionClaims:[],
+ return {version:3,sky:Star.newSky(weekKey(now),dateKey(now)),insight:40,marks:60,extra:X.createExtended(now),gold:4200,gems:220,essence:85,dust:150,keys:2,honor:0,eventCoins:0,tickets:5,xp:0,trophies:0,peakTrophies:0,wins:0,battles:0,stage:1,team:[0,1,2,3],owned,cardBook,wildcards:[20,8,0,0],runes:[],chests:[],reserve:{},reserveRun:null,accountClaims:[],roadClaims:[],collectionClaims:[],
  daily:{date:dateKey(now),claimed:false,counters:{},rewards:[],freeChest:false,adCount:0,exchange:{}},login:{last:null,day:0,cycle:0},
  weekly:{week:weekKey(now),counters:{},claimed:[],exchange:{}},season:seasonState(now),event:eventState(now),vip:{until:0,last:null},offers:{date:dateKey(now),claimed:[]},
  history:[],achievements:[],pity:{standard:0,premium:0,rune:0},mail:[{id:'welcome-v2',title:'Добро пожаловать на арену',text:'Стартовый набор Академии и сигил мастерства.',bundle:{gold:700,essence:12,chests:{scout:1},runes:[{stat:'atk',rarity:0}],wildcards:[8,4,0,0]},claimed:false,date:now}],transactions:[],purchases:{},receipts:[],settings:{sound:true,quality:'auto'}};
@@ -90,11 +90,23 @@ export function normalizeState(raw,now=Date.now()){
  s.chests=s.chests.filter(c=>c&&CHESTS[c.type]&&typeof c.id==='string').slice(0,5);
  const runeIds=new Set(s.runes.map(r=>r.id)),equipped=new Set();for(let o of Object.values(s.owned))o.runes=o.runes.map((id,i)=>{if(!o.sockets[i]||!runeIds.has(id)||equipped.has(id))return null;equipped.add(id);return id;});
  if(old){s.gold+=900;s.dust+=100;s.keys+=1;s.wildcards=[Math.max(20,s.wildcards[0]),Math.max(8,s.wildcards[1]),s.wildcards[2],s.wildcards[3]];s.mail=base.mail;}
- s.daily={...base.daily,...s.daily};s.weekly={...base.weekly,...s.weekly};s.season={...base.season,...s.season};s.season.xp=Math.max(0,Number.isSafeInteger(s.season.xp)?s.season.xp:0);
+ s.daily={...base.daily,...s.daily};s.weekly={...base.weekly,...s.weekly};s.season={...base.season,...s.season};
+ // Keep the advertised table of an existing pass through rollover and mail.
+ if(raw.season?.id){
+  s.season.table=raw.season.table===2?2:1;
+  s.season.pace=raw.season.pace===2?2:1;
+ }
+ if(!Number.isSafeInteger(s.daily.passBase)||s.daily.passBase<0)s.daily.passBase=0;
+ s.season.xp=Math.max(0,Number.isSafeInteger(s.season.xp)?s.season.xp:0);
  s.season.bonusClaimed=clamp(Math.trunc(Number(s.season.bonusClaimed)||0),0,Math.floor(Math.max(0,s.season.xp-4800)/240));
  s.season.tier=clamp(Math.trunc(Number(s.season.tier)||0),s.season.premium?1:0,2);
  for(const key of ['free','paid','diamond'])s.season[key]=[...new Set(Array.isArray(s.season[key])?s.season[key].filter(n=>Number.isInteger(n)&&n>=1&&n<=PASS_LEVELS):[])];
- s.event={...base.event,...s.event};s.offers={...base.offers,...s.offers};s.reserve={...s.reserve};
+ s.event={...base.event,...s.event};s.offers={...base.offers,...s.offers};if(!Array.isArray(s.offers.claimed))s.offers.claimed=[];s.reserve=Object.fromEntries(Object.entries(s.reserve||{}).filter(([type,n])=>Object.hasOwn(CHESTS,type)&&Number.isSafeInteger(n)&&n>=0));
+ const run=s.reserveRun;
+ if(!run||typeof run.id!=='string'||!Number.isSafeInteger(run.readyAt)||run.readyAt<=0||
+    !Array.isArray(run.types)||!run.types.length||run.types.length>RESERVE_LIMIT||
+    !run.types.every(type=>typeof type==='string'&&Object.hasOwn(CHESTS,type)))s.reserveRun=null;
+ else if(!Number.isSafeInteger(run.startedAt)||run.startedAt>=run.readyAt)run.startedAt=run.readyAt-1000;
  migrateRoster(s,raw);
  Star.normalizeSky(s,weekKey(now),dateKey(now));X.normalizeExtended(s,now);syncCalendar(s,now);return s;
 }
@@ -113,7 +125,7 @@ export function syncCalendar(s,now=Date.now()){
  else{s.event.tickets=Number.isFinite(s.event.tickets)?s.event.tickets:5;s.tickets=s.event.tickets;}
  if(s.season.id!==si.id){
   // Unclaimed, earned rewards are preserved through a mailbox bundle when the season changes.
-  if(s.season.id){let bundle={};for(let level=1;level<=PASS_LEVELS;level++)if(s.season.xp>=passThreshold(level))for(let tier=0;tier<=s.season.tier;tier++){let track=passKey(tier);if(!s.season[track]?.includes(level))mergeBundle(bundle,seasonReward(level,tier));}
+  if(s.season.id){let bundle={};for(let level=1;level<=PASS_LEVELS;level++)if(s.season.xp>=passThreshold(level))for(let tier=0;tier<=s.season.tier;tier++){let track=passKey(tier);if(!s.season[track]?.includes(level))mergeBundle(bundle,seasonReward(level,tier,s.season.table));}
    const bonus=bonusRewards(s);
    if(bonus)mergeBundle(bundle,bonus);
    if(Object.keys(bundle).length)s.mail.unshift({id:'season-end-'+s.season.id,title:'Итоги прошлого сезона',text:'Все заработанные и не забранные награды.',bundle,claimed:false,date:now});
@@ -129,7 +141,18 @@ export function grantBeast(s,id){let b=getBeast(id);if(!b)return false;if(s.owne
 export function chestCapacity(s){return vipActive(s)?5:4;}
 export function addChest(s,type,count=1){if(!CHESTS[type])return;for(let i=0;i<count;i++){if(s.chests.length<chestCapacity(s))s.chests.push({id:uid(),type,readyAt:null,acquired:Date.now()});else s.reserve[type]=(s.reserve[type]||0)+1;}}
 export function createRune(s,{stat,rarity=0,level=1}={}){if(!RUNE_STATS[stat])stat='atk';const r={id:uid(),stat,rarity:clamp(rarity,0,3),level:clamp(level,1,10)};s.runes.push(r);return r;}
-export function reward(s,r,source=''){if(!r)return r;for(const [k,v] of Object.entries(r)){if(k==='xp'){s.xp+=v;s.season.xp+=v;}else if(moneyKeys.includes(k)){s[k]+=v;if(k==='tickets')s.event.tickets=s.tickets;}else if(k==='cards')Object.entries(v).forEach(([id,n])=>grantCards(s,Number(id),n));else if(k==='wildcards')v.forEach((n,i)=>s.wildcards[i]=(s.wildcards[i]||0)+n);else if(k==='chests')Object.entries(v).forEach(([type,n])=>addChest(s,type,n));else if(k==='runes')v.forEach(rune=>createRune(s,rune));else if(k==='beasts')v.forEach(id=>grantBeast(s,id));else if(k==='shards')Object.entries(v).forEach(([id,n])=>{if(s.owned[id])s.owned[id].shards+=n;});else X.grantExtra(s,k,v);}
+export const DAILY_PASS_BASE=200;
+const seasonPoints=n=>Math.min(n,DAILY_PASS_BASE)+Math.floor(Math.max(0,n-DAILY_PASS_BASE)/10);
+function earnXP(s,n){
+ // Use the UTC day total to carry fractions through multiple rewards and reloads.
+ if(s.daily.date!==dateKey())syncCalendar(s);
+ s.xp+=n;
+ if(s.season.pace!==2){s.season.xp+=n;return;}
+ const old=s.daily.passBase||0;
+ s.daily.passBase=old+n;
+ s.season.xp+=seasonPoints(old+n)-seasonPoints(old);
+}
+export function reward(s,r,source=''){if(!r)return r;for(const [k,v] of Object.entries(r)){if(k==='xp'){earnXP(s,v);}else if(moneyKeys.includes(k)){s[k]+=v;if(k==='tickets')s.event.tickets=s.tickets;}else if(k==='cards')Object.entries(v).forEach(([id,n])=>grantCards(s,Number(id),n));else if(k==='wildcards')v.forEach((n,i)=>s.wildcards[i]=(s.wildcards[i]||0)+n);else if(k==='chests')Object.entries(v).forEach(([type,n])=>addChest(s,type,n));else if(k==='runes')v.forEach(rune=>createRune(s,rune));else if(k==='beasts')v.forEach(id=>grantBeast(s,id));else if(k==='shards')Object.entries(v).forEach(([id,n])=>{if(s.owned[id])s.owned[id].shards+=n;});else X.grantExtra(s,k,v);}
  log(s,source,r);return r;}
 export const playerLevel=s=>1+Math.floor(s.xp/240);
 export const cardNeed=(level,rarity=0)=>Math.ceil((4+level*2.7)*(1+rarity*.26));
@@ -193,12 +216,12 @@ export function mailbox(s,id){let m=s.mail.find(x=>x.id===id);if(!m||m.claimed)r
 export const PASS_LEVELS=40;
 export const passThreshold=level=>level*120;
 export const passKey=tier=>['free','paid','diamond'][tier];
-export function seasonReward(i,p=0){let tier=p===true?1:Number(p),n=i;
+export function seasonReward(i,p=0,table=seasonInfo().number>=2?2:1){let tier=p===true?1:Number(p),n=i;
  if(tier===0)return n%10===0?{chests:{[n>=30?'royal':'veteran']:1},gems:25}:n%5===0?{wildcards:[12,6,2,0],keys:1}:n%3===0?{dust:35+n,essence:10}:n%2===0?{gold:180+n*20}:{essence:6,gold:120+n*10};
- if(tier===1)return n%10===0?{chests:{royal:1},gems:45}:n%5===0?{wildcards:[15,10,5,1],keys:1}:n%3===0?{dust:75+n,essence:18}:{gold:370+n*25,gems:n%2===0?8:0};
- return n%10===0?{chests:{legend:1},gems:65}:n%5===0?{wildcards:[10,8,8,3],keys:2}:n%3===0?{runes:[{stat:Object.keys(RUNE_STATS)[n%6],rarity:2}],dust:70}:{gold:600+n*30,essence:14,gems:10};
+ if(tier===1)return n%10===0?{chests:{royal:1},gems:table===2?30:45}:n%5===0?{wildcards:[15,10,5,1],keys:1}:n%3===0?{dust:75+n,essence:18}:{gold:370+n*25,gems:n%2===0?(table===2?4:8):0};
+ return n%10===0?{chests:{legend:1},gems:table===2?15:65}:n%5===0?{wildcards:[10,8,8,3],keys:2}:n%3===0?{runes:[{stat:Object.keys(RUNE_STATS)[n%6],rarity:2}],dust:70}:{gold:600+n*30,essence:14,gems:table===2?3:10};
 }
-export function claimPass(s,i,p=0){syncCalendar(s);let tier=p===true?1:Number(p),key=passKey(tier);if(!Number.isInteger(tier)||!key||!Number.isInteger(i)||i<1||i>PASS_LEVELS||s.season.xp<passThreshold(i)||tier>s.season.tier||s.season[key].includes(i))return false;s.season[key].push(i);reward(s,seasonReward(i,tier),'Пропуск '+i+' / '+tier);return true;}
+export function claimPass(s,i,p=0){syncCalendar(s);let tier=p===true?1:Number(p),key=passKey(tier);if(!Number.isInteger(tier)||!key||!Number.isInteger(i)||i<1||i>PASS_LEVELS||s.season.xp<passThreshold(i)||tier>s.season.tier||s.season[key].includes(i))return false;s.season[key].push(i);reward(s,seasonReward(i,tier,s.season.table),'Пропуск '+i+' / '+tier);return true;}
 export function claimAllPass(s){let n=0;for(let i=1;i<=PASS_LEVELS;i++)for(let tier=0;tier<=s.season.tier;tier++)if(claimPass(s,i,tier))n++;return n;}
 export function passPrice(s,tier){return tier===1?260:s.season.tier===1?340:600;}
 export function activatePass(s,tier,paid=false){syncCalendar(s);if(![1,2].includes(tier)||s.season.tier>=tier||!paid&&!pay(s,{gems:passPrice(s,tier)},'Активация пропуска'))return false;s.season.tier=tier;s.season.premium=tier>=1;return true;}
@@ -231,6 +254,37 @@ export function speedCost(c,now=Date.now()){let remaining=c.readyAt?Math.max(0,M
 export function speedChest(s,id,method='keys',now=Date.now()){let c=s.chests.find(x=>x.id===id);if(!c||c.readyAt&&c.readyAt<=now)return false;let cost=method==='keys'?{keys:CHESTS[c.type].keys}:{gems:speedCost(c,now)};if(!pay(s,cost,'Ускорение сундука'))return false;c.readyAt=now;return true;}
 export function openChest(s,id,now=Date.now(),rng=Math.random){let c=s.chests.find(c=>c.id===id);if(!c||!c.readyAt||c.readyAt>now)return null;let bundle=rollLoot(c.type,rng);s.chests=s.chests.filter(x=>x.id!==id);reward(s,bundle,'Боевой сундук '+CHESTS[c.type].name);track(s,'battleChest');return {type:c.type,bundle};}
 export function moveReserve(s,type){if(!s.reserve[type]||s.chests.length>=chestCapacity(s))return false;s.reserve[type]--;addChest(s,type);return true;}
+// Reserve workshop runs independently from the player's individual chest slots.
+// The save contains the exact boxes in transit, never the pre-rolled prize.
+export const RESERVE_LIMIT=8;
+export function reservePlan(s,now=Date.now()){
+ const types=[];
+ for(const type of ['legend','royal','veteran','scout']){
+  const n=Math.min(RESERVE_LIMIT-types.length,s.reserve[type]||0);
+  for(let i=0;i<n;i++)types.push(type);
+ }
+ const seconds=types.reduce((sum,type)=>sum+CHESTS[type].duration,0);
+ return {types,seconds:Math.floor(seconds*(vipActive(s,now)?.75:1))};
+}
+export function startReserve(s,now=Date.now()){
+ if(s.reserveRun)return false;
+ const {types,seconds}=reservePlan(s,now);
+ if(!types.length)return false;
+ for(const type of types)s.reserve[type]--;
+ s.reserveRun={id:uid(),types,startedAt:now,readyAt:now+seconds*1000};
+ return true;
+}
+export function claimReserve(s,id,now=Date.now(),rng=Math.random){
+ const run=s.reserveRun;
+ if(!run||run.id!==id||now<run.readyAt)return null;
+ const bundle={};
+ for(const type of run.types)mergeBundle(bundle,rollLoot(type,rng));
+ s.reserveRun=null;
+ syncCalendar(s,now);
+ reward(s,bundle,'Мастерская · сундуков '+run.types.length);
+ track(s,'battleChest',run.types.length);
+ return {type:run.types[0],count:run.types.length,bundle};
+}
 export function eventEntry(s){syncCalendar(s);if(!pay(s,{tickets:1},'Билет события'))return false;return true;}
 export const EVENT_ROAD=[30,60,100,150,210,280,360,450,560,700].map((points,i)=>({points,bundle:i%3===2?{chests:{[i>=8?'royal':'veteran']:1},eventCoins:25+i*5}:i%3===1?{dust:60+i*15,eventCoins:25,essence:10}:{eventCoins:40+i*5,gold:350+i*95}}));
 export function claimEvent(s,points){syncCalendar(s);let q=EVENT_ROAD.find(x=>x.points===points);if(!q||s.event.points<points||s.event.claimed.includes(points))return false;s.event.claimed.push(points);reward(s,q.bundle,'Этап события '+points);if(points===700)reward(s,{beasts:[eventInfo().featured.id]},'Главный приз события');return true;}
@@ -289,7 +343,19 @@ export function settle(s,won,mode,round){
  if(won&&s.battles%5===0)r.wildcards=[10,4,1,0];
  X.mergeRewards(r,X.battleExtra(s,won,mode,r.gold));reward(s,r,'Награда за '+(won?'победу':'бой'));s.history.unshift({won,mode,round,date:Date.now(),reward:r,sky:Star.earnBonds(s,won,mode),bonusClaimed:false});s.history=s.history.slice(0,30);return r;
 }
-export function offers(s){syncCalendar(s);let seed=Number(dateKey().replaceAll('-',''));return [1,2,3].map((r,i)=>{let pool=ROSTER.filter(b=>b.rarity===r&&!EVENT_EXCLUSIVE.includes(b.id)),b=pool[(seed*(i+3)+i*7)%pool.length];return {b,cost:[65,105,175][i],claimed:s.offers.claimed.includes(b.id)};});}
+export function offers(s,now=Date.now()){
+ syncCalendar(s,now);
+ // UTC day numbers don't skip steps on month boundaries. A step of one visits
+ // the full pool, even when its size is a multiple of the rarity index.
+ const day=Math.floor(now/DAY);
+ return [1,2,3].map((r,i)=>{
+  const pool=ROSTER.filter(b=>b.rarity===r&&!EVENT_EXCLUSIVE.includes(b.id));
+  const b=pool[((day+7*i)%pool.length+pool.length)%pool.length];
+  // Honour an offer already taken in this slot before updating from v17.
+  const claimed=s.offers.claimed.some(id=>getBeast(id)?.rarity===r);
+  return {b,cost:[65,105,175][i],claimed};
+ });
+}
 export function buyOffer(s,id){let o=offers(s).find(x=>x.b.id===id);if(!o||o.claimed||!pay(s,{gems:o.cost},'Зверёк дня'))return false;s.offers.claimed.push(id);grantBeast(s,id);return true;}
 export const MARKETS=[
  {id:'daily_sakura',tab:'daily',name:'Сундук сакуры',cost:{gems:95},bundle:{chests:{royal:1},keys:4},limit:1},

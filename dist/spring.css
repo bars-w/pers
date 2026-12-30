@@ -375,3 +375,116 @@
 @media(min-height:750px) and (orientation:portrait){
  #app .book-party .portrait-card .ready-dot{width:clamp(12px,2.5cqh,20px);right:0}
 }
+
+/* V18 · combat callouts are placed relative to the projected unit label. */
+#battleStage .damage-float{white-space:nowrap;letter-spacing:0;font:900 clamp(12px,3.55vmin,18px)/1.1 Nunito,system-ui,sans-serif;text-shadow:0 2px 2px #240e30,-1px -1px 2px #210c30,1px -1px 2px #210c30}
+#battleStage .damage-float:is(.heal,.damage){font-size:clamp(17px,4.7vmin,26px)}
+#battleStage .damage-float.damage.critical{font-size:clamp(17px,4.45vmin,28px);color:#fffaa0;text-shadow:0 2px 1px #891826,1px 0 2px #6a1715,0 0 5px #fb540a}
+@media (prefers-reduced-motion:reduce){#battleStage .damage-float{animation:none;transform:translate(-50%,0)}}
+.season-art{position:relative}
+.season-art .pass-guide{position:absolute;top:8%;right:3%;height:34px;width:34px;border-radius:50%;background:#341e43;border:2px solid #ffc760;color:#fff4b6;font-size:19px;font-weight:900}
+.workshop{display:grid;grid-template-columns:clamp(58px,19%,100px) 1fr;gap:12px;align-items:center;margin:8px 0;padding:12px;border:2px solid #f1b859;border-radius:17px;background:radial-gradient(ellipse at 2% 60%,#684379,#301a40 72%);box-shadow:inset 0 0 0 2px #6d3e2e}
+.workshop .crest{width:100%;aspect-ratio:1}
+.workshop h3{margin:0 0 4px;color:#ffe7a7}
+.workshop small{display:block;color:#ffdd96}
+.workshop p{margin:6px 0 10px;font-size:12px;line-height:1.28}
+.workshop .btn{width:100%;font-size:14px}
+.city .all-chests{position:relative}
+.city .all-chests i{position:absolute;right:4%;top:5%;width:10px;height:10px;border-radius:50%;background:#f44;border:2px solid gold}
+.city .all-chests.stock-ready i{background:#96ff39;box-shadow:0 0 7px #aff743}
+
+/* A single treasure scene. Its footer stays reachable when a batch contains
+   enough loot to require scrolling on a smaller device. */
+.modal-shade .modal.loot-modal{
+ display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;
+ width:min(440px,100%);max-height:90dvh;padding:14px 10px 16px;gap:6px;text-align:center;
+ background:radial-gradient(ellipse at 50% 24%,#833c83 0,#45235e 32%,#291436 69%,#371944 100%);
+ border:3px solid #ffc95e;border-radius:22px;box-shadow:0 0 0 2px #60270a,0 6px 0 #7e3411,inset 0 0 0 2px #7f360e,inset 0 0 0 3px #ffd478aa,0 15px 40px #140628b5
+}
+.loot-modal.modal h2{
+ color:#fff3bd;font-size:clamp(18px,5.1vw,25px);text-shadow:var(--heavy);
+ align-self:center;line-height:1.13;padding:4px 34px;margin:0
+}
+.loot-modal.modal .close{top:8px;right:9px;background:#491534;border:1.5px solid #ffdb86;width:32px;height:32px;color:#ffe7a4}
+.loot-body{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 4px 6px}
+.loot-body h3{margin:0 0 9px;color:#ffe886;font-size:clamp(16px,4.4vw,20px);text-shadow:var(--heavy)}
+.loot-modal .loot-end{
+ width:min(85%,287px);margin:3px auto 0;font-size:17px;color:#fff4dc;text-shadow:var(--heavy);
+ background:linear-gradient(#ffca54,#ff6d08 24%,#eb4306 64%,#ff8800);border:2px solid #ffe17e;
+ box-shadow:inset 0 -3px 1px #b83202,inset 0 2px #fff3a9,0 0 0 1px #713106,0 3px 0 #ac5409,0 5px 7px #160922
+}
+.treasure{--shine:#faaf60;--hide:#b9451c;--dark:#5f1421;--glow:#ffa741;position:relative;isolation:isolate;width:100%;height:clamp(112px,23dvh,193px);display:grid;place-items:center;overflow:hidden}
+.treasure.veteran{--hide:#1986d7;--dark:#212a61;--shine:#b8ffff;--glow:#59dfff}
+.treasure.royal{--hide:#b12542;--dark:#650927;--shine:#ffc18c;--glow:#ff8b38}
+.treasure.legend{--hide:#933ddd;--dark:#470774;--shine:#ffbff8;--glow:#f697ff}
+.treasure svg{width:auto;height:100%;max-width:96%;position:absolute;filter:drop-shadow(0 3px 1px #401533)}
+.dawn-rays{
+ position:absolute;width:95%;aspect-ratio:1;border-radius:50%;opacity:.62;
+ background:repeating-conic-gradient(from 25deg,var(--glow) 0deg,transparent 11deg 20deg);
+ mask-image:radial-gradient(closest-side,black 10%,#0007 40%,transparent 93%)
+}
+.loot-heroes{margin:0 0 10px;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.loot-heroes li{position:relative;display:grid;gap:2px;width:clamp(52px,20%,72px);font-size:clamp(10px,3vw,13px);font-weight:900;color:#fff6cd;line-height:1.15;text-shadow:var(--heavy)}
+.loot-heroes li img{width:100%;aspect-ratio:1;object-fit:cover;border:2px solid var(--edge);border-radius:11px;background:#271442;box-shadow:inset 0 0 0 1px #fff6ac,0 2px #54192b}
+.loot-heroes strong{position:absolute;bottom:1.35em;right:1px;color:#fbff91;background:#2c103ecc;padding:1px 5px;border-radius:6px;font-size:1.05em}
+.loot-heroes span{white-space:nowrap;letter-spacing:-.03em}
+.loot-body .mx-rewards{
+ padding:10px 4px;justify-content:center;background:#170b2ba8;border:1px solid #ffd28070;
+ border-radius:14px;gap:5px
+}
+.loot-body .mx-reward{font-size:clamp(11px,3.2vw,14px);border:1px solid #c78da838;padding:4px 6px;background:#53386452;color:var(--reward);border-radius:7px;min-height:31px}
+.loot-body .mx-reward .paint{width:1.45em;height:1.45em;vertical-align:middle}
+.loot-body .mx-reward b{display:flex}
+.treasure .chest-lid{transform-origin:120px 71px;transform:translateY(-46px) rotateX(-20deg)}
+.treasure .chest-body{transform-origin:120px 161px}
+.treasure .clasp{transform-origin:120px 125px}
+.treasure .glint{transform-box:fill-box;transform-origin:center}
+@media (prefers-reduced-motion:no-preference){
+ .loot-modal:not(.revealed) .chest-body{animation:anticipate .64s both}
+ .loot-modal:not(.revealed) .chest-lid{animation:lift-lid .51s .43s cubic-bezier(.12,.77,.24,1.36) backwards}
+ .loot-modal:not(.revealed) .clasp{animation:unlock .39s .19s both}
+ .loot-modal:not(.revealed) .chest-light{animation:inner-fire .44s .47s backwards}
+ .loot-modal:not(.revealed) .glint{animation:treasure-glint .77s calc(.52s + var(--d)) both}
+ .loot-modal:not(.revealed) .dawn-rays{animation:loot-dawn 1.48s .26s both}
+ .loot-modal:not(.revealed) :is(.mx-reward,.loot-heroes li,h3){animation:unseal .32s calc(.84s + var(--delay,0ms)) both}
+ .loot-modal:not(.revealed) .loot-end{animation:accept-loot 1.72s both}
+}
+@keyframes anticipate{0%,100%{transform:none}20%{transform:rotate(-4deg)}37%{transform:rotate(3deg)}52%{transform:rotate(-2deg)}65%{transform:translateY(4px)}83%{transform:translateY(-7px)}}
+@keyframes lift-lid{from{transform:translateY(0) rotateX(0deg)}}
+@keyframes unlock{45%{transform:scale(1.17) rotate(-8deg);filter:brightness(1.6)}}
+@keyframes inner-fire{0%{opacity:0}40%{opacity:1;filter:brightness(1.9)}}
+@keyframes treasure-glint{0%{opacity:0;transform:scale(.3) rotate(-30deg)}47%{opacity:1;transform:scale(1.35) rotate(24deg)}100%{transform:scale(1);opacity:.85}}
+@keyframes loot-dawn{0%{opacity:.08;transform:rotate(-45deg) scale(.63)}35%{opacity:.92}100%{opacity:.62;transform:rotate(0)}}
+@keyframes unseal{0%{opacity:0;transform:translateY(11px) scale(.86)}70%{opacity:1;transform:translateY(-2px) scale(1.03)}100%{transform:none}}
+@keyframes accept-loot{0%,87%{opacity:.83}100%{opacity:1}}
+@media(max-height:500px) and (orientation:landscape){
+ .modal-shade .modal.loot-modal{width:min(660px,100%);padding:10px;gap:3px}
+ .loot-modal .loot-body{display:grid;grid-template-columns:31% 1fr;gap:5px;align-items:center}
+ .loot-modal .treasure{grid-row:1/4;position:sticky;top:3px;height:31dvh}
+ .loot-body h3,.loot-heroes{margin:0}
+ .loot-heroes li{width:50px}
+ .loot-body .mx-rewards{padding:4px}
+ .loot-body .mx-reward{font-size:11px;min-height:24px;padding:2px 6px}
+}
+#app #vault .mx-chest-empty{height:auto;line-height:1}
+#app #vault .mx-chest-empty .paint,#app #vault .mx-chest-slot>.crest{width:clamp(48px,8.5dvh,82px);height:auto;display:block}
+#vault .vault-feature>.crest{width:clamp(48px,16vw,100px)}
+#vault .crest.legend,.mx-loot-preview .crest.legend{filter:hue-rotate(256deg)}
+.mx-loot-preview>.crest{margin:auto;width:min(34vw,136px)}
+#vault .workshop progress{width:100%;height:13px;border:1px solid #ffdc8c;border-radius:12px;overflow:hidden;background:#1f112e;accent-color:#ffc657}
+.workshop progress::-webkit-progress-bar{background:#1f112e}
+.workshop progress::-webkit-progress-value{background:linear-gradient(#fff3a1,#ff8006)}
+#battleStage .damage-float{
+ background:linear-gradient(90deg,transparent,#1a0b27e8 16% 84%,transparent);
+ padding:2px 6px;border-radius:7px;line-height:1;text-align:center;animation-name:combat-read
+}
+#battleStage .damage-float.compact-hit{font-size:clamp(10px,3.05vmin,16px)}
+#battleStage .damage-float.damage.critical{color:#ffeb75}
+@keyframes combat-read{
+ 0%{opacity:0;transform:translate(-50%,3px) scale(.8)}
+ 16%{opacity:1;transform:translate(-50%,0) scale(1.05)}
+ 64%{opacity:1;transform:translate(-50%,-3px)}
+ 100%{opacity:0;transform:translate(-50%,-10px)}
+}
+@media (max-height:500px){#battleStage .damage-float,#battleStage .damage-float.damage.critical,#battleStage .damage-float.damage{font-size:12px;padding:1px 5px}}
+@media (prefers-reduced-motion:reduce){#battleStage .damage-float{animation:none}}

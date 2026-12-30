@@ -170,7 +170,7 @@ export function passView(s,page=0) {
   const ready=Array.from({length:lv},(_,i)=>i+1).some(n=>[0,1,2].some(t=>t<=s.season.tier&&!opened(s,n,t)));
   return `<section class="sky-pass">
     <div class="season-art"><small>СЕЗОН ${String(info.number).padStart(2,'0')}　·　${timer(info.end)}</small>
-      <strong>${info.name}</strong><b>Ур. ${lv} / 40　·　${lv<40?xp%120+' / 120 XP':(xp-4800)%240+' / 240 XP'}</b>
+      <strong>${info.name}</strong><b>Ур. ${lv} / 40　·　${lv<40?xp%120+' / 120 XP':(xp-4800)%240+' / 240 XP'}</b>${s.season.pace===2?'<button class="pass-guide" data-act="seasonHelp" aria-label="Как начисляется опыт сезона">?</button>':''}
       ${meter(lv<40?xp%120:(xp-4800)%240,lv<40?120:240)}
     </div>
     <div class="pass-buy">${[1,2].map(t=>`<button class="track${t}" data-meta="passActivate" data-tier="${t}"${disabled(s.season.tier>=t)}>${t===1?'✦':'◆'} ${tierNames[t]} <b>${s.season.tier>=t?'✓':resource('gems')+' '+M.passPrice(s,t)}</b></button>`).join('')}</div>
@@ -181,7 +181,7 @@ export function passView(s,page=0) {
      <div class="star-grid"><span></span>${levels.map(n=>`<b class="${reached(s,n)?'lit':''}">${n}</b>`).join('')}
      ${tierNames.map((name,t)=>`<span class="row-title track${t}">${icon([3,5,1][t])}${name}</span>${levels.map(n=>{
         const taken=opened(s,n,t),active=t<=s.season.tier&&reached(s,n);
-        const loot=M.seasonReward(n,t), count=Object.values(loot).filter(v=>v).length;
+        const loot=M.seasonReward(n,t,s.season.table), count=Object.values(loot).filter(v=>v).length;
         return `<button data-act="passInfo" data-tier="${t}" data-n="${n}" class="track${t} ${taken?'got':active?'hot':''}" aria-label="${name} · уровень ${n}${active&&!taken?' · забрать':''}">
         ${taken?'✓':mark(loot,n)}${!taken&&count>1?'<small>+'+(count-1)+'</small>':''}</button>`;
      }).join('')}`).join('')}</div>
@@ -191,8 +191,13 @@ export function passView(s,page=0) {
     </section>
   </section>`;
 }
+export function seasonHelp(s){
+ if(s.season.pace!==2)return '';
+ const remaining=Math.max(0,M.DAILY_PASS_BASE-(s.daily.passBase||0));
+ return `<p>Первые ${M.DAILY_PASS_BASE} XP аккаунта в сутки идут в сезон полностью. Затем каждые 10 XP дают 1 очко сезона. До полуночи UTC по полному курсу осталось ${remaining} XP.</p>`;
+}
 export function passInfo(s,n,t) {
-  return `<div class="stack"><b>${tierNames[t]} · ${M.passThreshold(n)} XP</b>${currencies(M.seasonReward(n,t))}
+  return `<div class="stack"><b>${tierNames[t]} · ${M.passThreshold(n)} XP</b>${currencies(M.seasonReward(n,t,s.season.table))}${seasonHelp(s)}
     ${opened(s,n,t)?'<b>Уже получено</b>':s.season.tier<t?`<button class="mist" data-meta="passActivate" data-tier="${t}">Открыть дорожку · ${price({gems:M.passPrice(s,t)})}</button>`:
     reached(s,n)?`<button class="sun" data-meta="passClaim" data-level="${n}" data-tier="${t}">Забрать</button>`:
     `<p>До награды ещё ${M.passThreshold(n)-s.season.xp} XP</p><button class="mist" data-nav="quests">К заданиям</button>`}
@@ -206,7 +211,7 @@ export function upgradeInfo(s,tier,bridge){
  return `<div class="stack"><b>${M.seasonInfo().name} · ${timer(M.seasonInfo().end)}</b>
   <p>${unlocked.join(' и ')} · 40 уровней. Действует до конца сезона. ${s.season.tier?'Цена учитывает золотой пропуск.':'Включены дополнительные призы звёздной недели.'}</p>
   ${count||stars?`<b>Сразу можно забрать</b><p>Награды сезона · ${count} ${stars?'　Награды недели · '+stars:''}</p>`:'<p>Первые призы откроются за бои и задания.</p>'}
-  <b>На уровне 40</b>${unlocked.map((_,i)=>currencies(M.seasonReward(40,s.season.tier+1+i))).join('')}
+  ${seasonHelp(s)}<b>На уровне 40</b>${unlocked.map((_,i)=>currencies(M.seasonReward(40,s.season.tier+1+i,s.season.table))).join('')}
   <button class="sun" data-meta="passConfirm" data-tier="${tier}" data-price="${price}" data-season="${s.season.id}"${disabled(s.gems<price)}>Активировать · ${resource('gems')} ${price}</button>
   ${s.gems<price?'<button class="mist" data-nav="quests">К заданиям · не хватает '+(price-s.gems)+' ◆</button>':''}
   ${bridge.supportsPayments?'<button class="mist" data-meta="product" data-id="'+offer+'">Купить через площадку</button>':''}

@@ -1,3 +1,4 @@
+import {eventLabels,eventText,eventColor,accent,shimmer,turnPage,treasure,stopAccents} from './feedback.mjs';
 import * as Star from './starlight.mjs';
 import * as Fest from './festival-ui.mjs';
 import {periodFor} from './cast.mjs';
@@ -74,6 +75,7 @@ async function skyModel(host,b,style){
  }finally{if(active())loading(host,false)}
 }
 function openScreen(name,force=false){if(screen==='battle'&&!force){modal('Покинуть бой?','<p>Текущий бой будет завершён поражением. Прогресс сохранится.</p><div class="stack"><button class="btn warn full" data-act="retreat" data-navto="'+name+'">Покинуть арену</button><button class="btn full" data-act="close">Продолжить бой</button></div>',true);return;}stageEpoch++;if(stage){stage.dispose();stage=null;stageHost=null;}screen=name;$('#app').dataset.page=name;document.getElementById(name).scrollTop=0;$$('.screen').forEach(e=>e.classList.toggle('active',e.id===name));
+ stopAccents();
  const tab=({keeper:'collection',forge:'collection',choice:'collection',fund:'shop',offers:'shop',
    sky:'home',pass:'home',progress:'home',quests:'home',vault:'home',events:'home',trial:'home',eventpass:'home'})[name]||name;
  for(const button of $$('.rail .nav')){
@@ -167,7 +169,7 @@ function renderTeam(){
  if(!painted)animateParty();
 }
 function modal(head,body,narrow=false){if(screen==='sky'&&stage)stage.pause=true;if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='<div class="modal-shade" data-act="shade"><section class="modal '+(narrow?'narrow':'')+'" role="dialog" aria-modal="true" aria-label="'+head+'"><button class="close" data-act="close" aria-label="Закрыть">×</button><h2>'+head+'</h2>'+body+'</section></div>';hydrate($('#modalRoot'));}
-function closeModal(){preparing?.cancel();preparing=null;if(screen==='sky'&&stage)stage.pause=paused;if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='';modalType='';}
+function closeModal(){stopAccents();preparing?.cancel();preparing=null;if(screen==='sky'&&stage)stage.pause=paused;if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='';modalType='';}
 async function showDetail(id,tab=null){const greeting=modalType!=='detail'||detailId!==id;const b=getBeast(id);if(!b)return;if(detailId!==id){detailTab='level';detailId=id;}if(tab)detailTab=tab;modalType='detail';modal(detailTab==='level'&&s.owned[id]?'Улучшение героя':b.name,UI.beastDetail(s,b,detailTab));
  if(detailTab==='level'&&s.owned[id]){
   const o=s.owned[id];
@@ -287,6 +289,32 @@ function showCatalog(tab){
  modal('Магазин',UI.marketView(s,tab,bridge));
  $('.modal').classList.add('shop-catalog');
  if(tab==='premium')showPrices($('.modal'));
+}
+function showLoot({type,count,bundle}){
+ const {cards,...items}=bundle;
+ const portraits=Object.entries(cards||{}).map(([id,qty])=>{
+  const b=getBeast(id);
+  return `<li style="--edge:${RARITIES[b.rarity].color}">
+   <img alt="" src="${cachedPortrait(id)}"><strong>+${qty}</strong><span>${b.name}</span></li>`;
+ }).join('');
+ const title=count?'Мастерская · ×'+count:M.CHESTS[type].name;
+ modal(title,`<div class="loot-body">${treasure(type)}
+  <h3>Трофеи получены</h3>
+  <ul class="loot-heroes">${portraits}</ul>
+  ${rewardHTML(items)}
+ </div><button class="sun loot-end" data-act="skipReveal">Пропустить</button>`,true);
+ const box=$('.modal');
+ box.classList.add('loot-modal');
+ const end=box.querySelector('.loot-end');
+ const complete=()=>{
+  box.classList.add('revealed');
+  end.dataset.act='close';end.textContent='Готово';
+ };
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches){complete();return;}
+ box.querySelectorAll('li,.mx-reward').forEach((el,i)=>el.style.setProperty('--delay',Math.min(i,10)*46+'ms'));
+ end.addEventListener('animationend',complete,{once:true});
+ end.addEventListener('animationcancel',complete,{once:true});
+ if(getComputedStyle(end).animationName==='none')complete();
 }
 function prize(head,bundle,extra=''){
  sound('reward');
@@ -416,7 +444,39 @@ function renderBattle(){
  let notice=busy?'<span class="accent">'+u.b.name+'</span> · '+(battle.messages.at(-1)?.split(' · ')[1]||'Действие'):isPlayer?'<span class="accent">'+(selected==='burst'?'Разлом':sk?.name||'Твой ход')+'</span> · '+(sk?.type?.includes('heal')?'Выбери союзника':'Выбери цель'):'<span style="color:#ffb29f">Ход противника</span>';
  $('#battleNotice').innerHTML='<div class="battle-notice">'+notice+'</div>';hydrate($('#battleTop'));hydrate($('#battleControls'));
 }
-function floatEvent(ev,offset=0){let el=$('#label-'+ev.id);if(!el)return;let n=document.createElement('span');n.className='damage-float '+ev.kind+(ev.crit?' critical':'')+(ev.weak?' weak-hit':'');n.style.left=el.style.left;n.style.top='calc('+el.style.top+' + '+offset*22+'px)';n.textContent=ev.kind==='damage'?(ev.weak?'⚡ ':'')+'−'+ev.n+(ev.crit?'!':''):ev.kind==='heal'?'+'+ev.n:ev.kind==='shield'?'▣ +'+ev.n:ev.kind==='break'?'РАЗЛОМ':ev.kind==='stun'?'СТАН':ev.kind==='burn'?'ПОДЖОГ':ev.kind==='cleanse'?'ОЧИЩЕНИЕ':'';$('#battleStage').append(n);setTimeout(()=>n.remove(),1000);}
+function showEvents(events,base){
+ const arena=$('#battleStage'),rows={};
+ for(const ev of events){
+  if(ev.kind==='damage'||eventText(ev))stage?.burst(ev.id,eventColor(ev,base),ev.kind,ev);
+ }
+ const labels=eventLabels(events);
+ if(!labels.length)return;
+ const counts={};
+ for(const ev of labels)counts[ev.id]=(counts[ev.id]||0)+1;
+ const narrow=arena.clientHeight<330;
+ for(const ev of labels){
+  const el=$('#label-'+ev.id);
+  if(!el)continue;
+  const n=document.createElement('span');
+  const offset=rows[ev.id]??arena.querySelectorAll('.damage-float[data-unit="'+ev.id+'"]').length;
+  rows[ev.id]=offset+1;
+  n.className='damage-float '+ev.kind+(ev.crit?' critical':'')+(ev.weak?' weak-hit':'');
+  n.dataset.unit=ev.id;
+  const x=el.style.left||'50%',y=el.style.top||'50%';
+  n.style.left='clamp(39px,'+x+',calc(100% - 39px))';
+  // Enemy labels can touch the top notice in landscape. Put that group
+  // below the health bar instead of letting it drift through the name.
+  const below=narrow&&ev.id.startsWith('e');
+  const lift=below ? 9+(offset%4)*17 : -(narrow?44:69)-(offset%4)*(narrow?17:23);
+  n.style.top='clamp(12px,calc('+y+' + '+lift+'px),calc(100% - 21px))';
+  if(counts[ev.id]>1||ev.kind!=='damage')n.classList.add('compact-hit');
+  if(ev.kind!=='damage')n.style.color=eventColor(ev,base);
+  n.textContent=eventText(ev);
+  n.style.animationDuration=fast?'500ms':'900ms';
+  arena.append(n);
+  setTimeout(()=>n.remove(),fast?510:920);
+ }
+}
 function chooseSkill(index){let u=current(battle);if(!u||busy||u.side!==0)return;if(index==='guard'){perform('guard',u.id);return;}if(index==='burst'){if(battle.gauge[0]<100)return;selected='burst';renderBattle();return;}index=Number(index);if(!validSkills(u).some(s=>s.index===index))return;selected=index;renderBattle();}
 function chooseTarget(id){
  let u=current(battle);if(!u||u.side!==0||busy)return;
@@ -438,9 +498,9 @@ function perform(index,id){
  }
  waitTurn(()=>{
   if(seq!==sequence||screen!=='battle')return;let res=action(battle,index,id);if(!res){busy=false;renderBattle();scheduleTurn();return;}
-  const floatRows={};res.events.forEach(ev=>{let offset=floatRows[ev.id]||0;floatEvent(ev,offset);floatRows[ev.id]=offset+1;if(stage)stage.burst(ev.id,ev.kind==='heal'?'#86f4a6':ev.kind==='shield'?'#9cdbff':u.b.e.color,ev.kind,ev);});
+  showEvents(res.events,u.b.e.color);
   battle.units.forEach(labelUpdate);sound('hit');
-  waitTurn(()=>{if(seq!==sequence||screen!=='battle')return;advance(battle);if(battle.keeperTrigger){battle.keeperTrigger=false;let k=X.KEEPERS.find(g=>g.id===battle.keeper);battle.units.filter(u=>u.side===0&&u.hp>0).forEach(u=>stage?.burst(u.id,k.color,'buff'));toast(k.name+' · '+k.skill);sound('reward');}$('#battleStage').classList.remove('acting','ultimate');busy=false;selected=0;renderBattle();scheduleTurn();},ms*.55);
+  waitTurn(()=>{if(seq!==sequence||screen!=='battle')return;advance(battle);showEvents(battle.turnEvents,'#fff');if(battle.keeperTrigger){battle.keeperTrigger=false;let k=X.KEEPERS.find(g=>g.id===battle.keeper);toast(k.name+' · '+k.skill);sound('reward');}$('#battleStage').classList.remove('acting','ultimate');busy=false;selected=0;renderBattle();scheduleTurn();},ms*.55);
  },ms*.47);
 }
 function finishBattle(){
@@ -467,7 +527,7 @@ async function handleMeta(el){
   case 'eventPage':eventPage=Math.max(0,Math.min(1,eventPage+delta));renderEvents();break;
   case 'forgePage':forgePage=Math.max(0,forgePage+delta);renderForge();break;
   case 'beastTab':showDetail(detailId,id);break;
-  case 'beastLevel':if(M.upgrade(s,num)){done('Уровень зверька повышен');showDetail(num,'level');$('.modal')?.classList.add('evolved');}else fail();break;
+  case 'beastLevel':if(M.upgrade(s,num)){done('Уровень зверька повышен');showDetail(num,'level');$('.modal')?.classList.add('evolved');accent($('.level-panel'),'level');}else fail();break;
   case 'ascend2':if(M.ascend(s,num)){done('Получена новая звезда');showDetail(num,'level');}else fail();break;
   case 'skillRank':if(M.upgradeSkill(s,num,Number(el.dataset.skill))){done('Навык улучшен');showDetail(num,'skills');}else fail();break;
   case 'talent':if(M.selectTalent(s,num,tier,Number(el.dataset.choice))){done('Талант освоен');showDetail(num,'talents');}else fail();break;
@@ -500,18 +560,27 @@ async function handleMeta(el){
    const n=await bridge.restore(s);
    done(n?'Восстановлено покупок · '+n:'Новых покупок нет');
   }catch{refresh();fail('Проверь подключение и повтори восстановление');}finally{el.disabled=false;}break;
-  case 'passClaim':if(M.claimPass(s,Number(el.dataset.level),tier)){refresh();prize('Уровень '+el.dataset.level,M.seasonReward(Number(el.dataset.level),tier));}else fail();break;
-  case 'passAll':{const loot={};for(let level=1;level<=M.PASS_LEVELS;level++)for(let t=0;t<=s.season.tier;t++)if(M.claimPass(s,level,t))X.mergeRewards(loot,M.seasonReward(level,t));if(Object.keys(loot).length){refresh();prize('Награды сезона',loot);}else fail('Нет доступных наград');break;}
+  case 'passClaim':if(M.claimPass(s,Number(el.dataset.level),tier)){refresh();prize('Уровень '+el.dataset.level,M.seasonReward(Number(el.dataset.level),tier,s.season.table));}else fail();break;
+  case 'passAll':{const loot={};for(let level=1;level<=M.PASS_LEVELS;level++)for(let t=0;t<=s.season.tier;t++)if(M.claimPass(s,level,t))X.mergeRewards(loot,M.seasonReward(level,t,s.season.table));if(Object.keys(loot).length){refresh();prize('Награды сезона',loot);}else fail('Нет доступных наград');break;}
   case 'passBonus':{const loot=M.claimPassBonus(s);if(loot){refresh();prize('Бонус сезона',loot);}else fail();break;}
   case 'eventFight':startBattle('event');break;
   case 'buyTickets':if(M.buyTickets(s))done('3 билета добавлены');else fail();break;
   case 'eventFeatured':if(M.buyFeatured(s))done('Эксклюзив события получен');else fail();break;
   case 'eventClaim':if(M.claimEvent(s,num))done('Награда события получена');else fail();break;
-  case 'freeChest':if(M.freeChest(s))done('Сундук в хранилище');else fail('Подарок уже получен');break;
+  case 'freeChest':if(M.freeChest(s)){
+   done('Сундук в хранилище');
+   accent($('#home .coffer:nth-child('+s.chests.length+')')||$('#home .all-chests'),'gift');
+  }else fail('Подарок уже получен');break;
   case 'chestDialog':{const d=UI.chestDialog(s,id);modal(d.head,d.body,true);break;}
   case 'startChest':if(M.startChest(s,id)){closeModal();done('Таймер открытия запущен');}else fail('Уже открывается другой сундук');break;
   case 'speedChest':if(M.speedChest(s,id,el.dataset.method)){done('Сундук готов');const d=UI.chestDialog(s,id);modal(d.head,d.body,true);}else fail();break;
-  case 'openChest':{let r=M.openChest(s,id);if(r){done('Сундук открыт');modal(M.CHESTS[r.type].name,UI.bundleDialog('Трофеи получены!',r.bundle),true);}else fail('Сундук ещё закрыт');break;}
+  case 'openChest':{let r=M.openChest(s,id);if(r){refresh();sound('reward');showLoot(r);}else fail('Сундук ещё закрыт');break;}
+  case 'startReserve':if(M.startReserve(s))done('Мастерская открывает сундуки');else fail('Проверь резерв');break;
+  case 'claimReserve':{
+   const r=M.claimReserve(s,id);
+   if(r){refresh();sound('reward');showLoot(r);}else fail('Проверь очередь мастерской');
+   break;
+  }
   case 'reserve':if(M.moveReserve(s,id))done('Сундук перенесён');else fail();break;
   case 'capsule':{let r=M.chest(s,el.dataset.kind);if(r){done('Капсула открыта');chestModal(r);}else fail();break;}
   case 'dailyBeast':if(M.buyOffer(s,num)){done('Предложение получено');showDetail(num,'level');}else fail();break;
@@ -565,6 +634,8 @@ async function handleSystem(el){
   if(screen==='sanctuary'){
    if(modalType==='place')visit(visitId);
    else if(modalType==='valley'||a==='expSend')valleyDialog(sanctuaryTab);
+   if(a==='building')accent($('.visit .mx-card')||$('.valley-dialog [data-system=building][data-id="'+id+'"]')?.closest('.mx-card'),'level');
+   if(a==='expSend')accent($$('.valley-dialog .exp-running').at(-1),'depart');
   }
  }else fail();
 }
@@ -575,6 +646,10 @@ document.addEventListener('click',async e=>{
  if(a==='shade'||a==='close'){if(screen==='battle'&&battleDone){retreat('home')}else closeModal();return;}
  sound();
  switch(a){
+ case 'skipReveal':
+  el.closest('.loot-modal').classList.add('revealed');
+  el.dataset.act='close';el.textContent='Готово';break;
+ case 'seasonHelp':modal('Опыт сезона',Fest.seasonHelp(s),true);break;
  case 'retrySky':renderSky();break;
  case 'offline':{
   el.disabled=true;el.textContent='Подготовка…';
@@ -598,12 +673,15 @@ document.addEventListener('click',async e=>{
  case 'strategy':modal('Тактика',`<p>Защитник принимает урон, поддержка лечит, контроль мешает сопернику, а штурмовик наносит высокий урон.</p>
    <div class="row">${s.team.map(i=>iconRow(getBeast(i))).join('')}</div>
    <p>Атакуй слабость противника, чтобы быстрее зарядить Дикий разлом.</p>`,true);break;
- case 'bookPage':bookPage=+id;renderCollection();break;
+ case 'bookPage':{
+  const dir=Math.sign(+id-bookPage);
+  bookPage=+id;renderCollection();turnPage(dir);break;
+ }
  case 'bookFilters':modal('Коллекция',S.collectionFilters(filter,element,roleFilter),true);break;
  case 'applyFilters':
   filter=$('#ownedFilter').value;roleFilter=$('#roleFilter').value;element=$('#elementFilter').value;
-  closeModal();renderCollection(true);break;
- case 'clearFilters':roleFilter=filter=element='all';closeModal();renderCollection(true);break;
+  closeModal();renderCollection(true);turnPage(1);break;
+ case 'clearFilters':roleFilter=filter=element='all';closeModal();renderCollection(true);turnPage(1);break;
  case 'viewLot':{
   if(id==='daily_sakura'&&!M.marketStock(s,M.MARKETS.find(item=>item.id===id))){openScreen('vault');break}
   const offer=Fest.marketOffer(s,id);
@@ -616,13 +694,19 @@ document.addEventListener('click',async e=>{
   if(item&&M.buyMarket(s,id)){
    closeModal();refresh();
    prize(item.name,item.bundle,id==='daily_sakura'?'<button class="btn line" data-nav="vault">В хранилище</button>':'');
+   shimmer($('.prize-show'));
+   accent($('.prize-show .crest'),'order');
   }else toast('Недостаточно ресурсов или предложение закончилось','error');
   break;
  }
  case 'swap':swapModal(Number(el.dataset.slot));break;
  case 'equip':if(s.extra.expeditions.some(e=>e.beast===Number(id)))toast('Зверёк находится в экспедиции','error');else swapModal(null,Number(id));break;
- case 'chooseSwap':if(!s.owned[id]||!getBeast(id)||s.team.includes(Number(id)))break;if(s.extra.expeditions.some(e=>e.beast===Number(id))){toast('Зверёк в экспедиции','error');break;}s.team[Number(el.dataset.slot)]=Number(id);closeModal();refresh();toast('Отряд обновлён');break;
- case 'equipSlot':s.team[Number(el.dataset.slot)]=Number(el.dataset.new);closeModal();refresh();toast('Отряд обновлён');break;
+ case 'chooseSwap':if(!s.owned[id]||!getBeast(id)||s.team.includes(Number(id)))break;if(s.extra.expeditions.some(e=>e.beast===Number(id))){toast('Зверёк в экспедиции','error');break;}s.team[Number(el.dataset.slot)]=Number(id);closeModal();refresh();
+  accent(screen==='team'?$$('#team .party-slot')[Number(el.dataset.slot)]:$('#collection .book-party'),'member');
+  toast('Отряд обновлён');break;
+ case 'equipSlot':s.team[Number(el.dataset.slot)]=Number(el.dataset.new);closeModal();refresh();
+  accent(screen==='team'?$$('#team .party-slot')[Number(el.dataset.slot)]:$('#collection .book-party'),'member');
+  toast('Отряд обновлён');break;
  case 'levelup':if(upgrade(s,Number(id))){refresh();showDetail(Number(id));toast('Зверёк улучшен!')}else toast('Недостаточно ресурсов','error');break;
  case 'ascend':if(ascend(s,Number(id))){refresh();showDetail(Number(id));toast('Зверёк получил новую звезду!')}break;
  case 'skillup':if(upgradeSkill(s,Number(id),Number(el.dataset.skill))){refresh();showDetail(Number(id));toast('Навык улучшен!')}else toast('Недостаточно ресурсов','error');break;
@@ -659,6 +743,18 @@ let lastChestReady=new Set();
 setInterval(()=>{let now=Date.now();
 if(s.daily.date!==dateKey(now)&&screen!=='battle'&&!$('#modalRoot').children.length)refresh();
 for(let el of $$('[data-meta-countdown]')){let end=Number(el.dataset.metaCountdown),sec=Math.max(0,Math.ceil((end-now)/1000));el.textContent=sec>=86400?Math.floor(sec/86400)+' д '+Math.floor(sec%86400/3600)+' ч':sec>=3600?Math.floor(sec/3600)+':'+String(Math.floor(sec%3600/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'):Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
+const waiting=$('.mx-loot-preview [data-meta-countdown]');
+if(waiting&&Number(waiting.dataset.metaCountdown)<=now){
+ const d=UI.chestDialog(s,waiting.closest('[data-box]').dataset.box);
+ modal(d.head,d.body,true);
+}
+const progress=screen==='vault'&&$('.workshop progress');
+if(progress)progress.value=Math.max(0,now-Number(progress.dataset.workStart));
+if(s.reserveRun&&s.reserveRun.readyAt<=now){
+ if(screen==='vault'&&$('.workshop[data-ready="false"]'))renderVault();
+ if(screen==='home')$('.all-chests')?.classList.add('stock-ready');
+}
+for(const id of lastChestReady)if(!s.chests.some(c=>c.id===id))lastChestReady.delete(id);
 let freshlyReady=s.chests.filter(c=>c.readyAt&&c.readyAt<=now&&!lastChestReady.has(c.id));freshlyReady.forEach(c=>lastChestReady.add(c.id));if(freshlyReady.length){wallet();if(screen==='vault'&&!$('#modalRoot').children.length)renderVault();else if(screen==='home'&&!$('#modalRoot').children.length){renderHome();}}
 if(screen==='sanctuary'){
  const ready=s.extra.expeditions.filter(e=>e.end<=now).length;

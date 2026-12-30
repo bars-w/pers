@@ -7,6 +7,12 @@ Original local-first browser game. No mandatory backend, subscription, analytics
 ## Run
 Serve the `dist/` directory on any static HTTPS web host. Locally run `python3 -m http.server 8080 --directory dist` and open http://localhost:8080. The optional service worker caches the client after the first visit so it can also load offline. No build step, CDN, or npm install required.
 
+## Season pacing and treasure (v18)
+
+[Gameplay captures, test results and walkthrough in Russian](design/build-v18/README.md) · [28-day simulation](design/build-v18/economy.md)
+
+The reserve workshop opens up to eight overflow chests on a local timer. Combat feedback uses actual damage and restoration. Existing season terms survive upgrades. New seasons from 25 January 2027 UTC use the revised reward schedule and daily XP conversion. The balance changes are experimental.
+
 ## Sakura Valley (v17)
 
 [Six in-game screenshots, Russian setup guide, performance measurements and platform integration](design/build-v17/README.md)
