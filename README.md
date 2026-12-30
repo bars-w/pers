@@ -4,9 +4,9 @@ Original local-first browser game. No mandatory backend, subscription, analytics
 ## Run
 Serve the `dist/` directory on any static HTTPS web host. Locally run `python3 -m http.server 8080 --directory dist` and open http://localhost:8080. The optional service worker caches the client after the first visit so it can also load offline. No build step, CDN, or npm install required.
 
-## Twenty playable heroes (v14)
+## Twenty playable heroes (v15)
 
-[3D viewer](design/build-v14/showroom.html) · [Lineup](design/build-v14/roster.jpg) · [Silhouettes](design/build-v14/silhouettes.png) · [Arena](design/build-v14/arena.jpg) · [Motion reel](design/build-v14/heroes.mp4) · [Blender project](design/build-v14/BeastBreak.blend) · [Collection](design/build-v14/collection.jpg) · [Roadmap in Russian](design/plan.md)
+[Compare portraits](design/build-v15/comparison.jpg) · [Compare motion](design/build-v15/comparison.mp4) · [Portraits](design/build-v15/portraits.jpg) · [3D viewer](design/build-v15/showroom.html) · [Lineup](design/build-v15/roster.jpg) · [Silhouettes](design/build-v15/silhouettes.png) · [Arena](design/build-v15/arena.jpg) · [Motion reel](design/build-v15/heroes.mp4) · [Blender project](design/build-v15/BeastBreak.blend) · [Collection](design/build-v15/collection.jpg) · [Roadmap in Russian](design/plan.md)
 
 The first release focuses on 20 heroes. Each role has five members. Eight common heroes are available at the start, followed by four rare, four epic and four legendary heroes. Kitsune and Inferno alternate as event-exclusive rewards. The seven elemental sets award progress at two heroes and, where possible, at three.
 
@@ -14,6 +14,8 @@ Use **Коллекция** to filter by role, availability and element. Open a c
 
 - `LAUNCH_IDS` in `dist/data.mjs` defines the active roster. Look up heroes with `getBeast(id)`. The original numeric keys stay stable for saves, cards and art. The legacy catalogue supports older profiles. `normalizeState` parks retired unlocks and their cards in `rosterArchive`, which is included in JSON exports. It fills affected team positions using available heroes and prefers matching roles. Sigils stay in the inventory. Already dispatched expeditions can finish.
 - `cast.mjs` keeps stable character IDs, timing and framing. The original four leads use `atelier.mjs` and `choreography.mjs`. For the other 16, `bestiary.mjs` builds the body and attack sockets, `heraldry.mjs` builds head ornaments and wings and `wild-motion.mjs` animates the joints. The combat role selects skill types independently of anatomy. Each GLB contains 11 in-place clips. Camera moves, contact alignment between two actors, particles and trails run in the game. The silent reel compares four rigs at a time.
+- `portrait-sculpt.mjs` builds the eyes, eyelids, muzzle and ears. `visage.mjs` defines the cranial proportions, beaks, markings and secondary forms for the 16 additional heroes. `insignia.mjs` adds costume details. `brocade.mjs` generates the shared surface texture. The side-by-side video samples the in-game character gesture on two rigs with a common camera and matched animation phase.
+- `node tests/visage-v15.mjs` checks expression, blinks, neck angles and loop endpoints on the 16 additional rigs. `node tests/expression-v12.mjs` tests the four starter rigs.
 - `node tests/silhouettes-v14.mjs` compares 190 pairs of masks at one fixed angle and scale. It also checks stance assets, grounded feet and contact sockets. The overlap score is a regression check. Recognition by players needs playtesting.
 - The Blender file has four scenes with five actors each. Select a role in the scene menu and reveal an armature in the Outliner to inspect its NLA tracks. To change the runtime, edit the procedural sources and regenerate the assets.
 - Each actor uses three battle strips with 10 actions and 16 samples each, plus three double-resolution 16-frame stance strips and a 12-frame team strip. The sprite fallback loads the attack sheet on demand. The service worker caches the active set. Check the first download and memory use on target phones before release.
@@ -26,11 +28,15 @@ node scripts/bake-atlases.mjs
 node scripts/export-leads.mjs
 node scripts/showroom.mjs
 node scripts/lineup.mjs
+node scripts/portraits.mjs
 node scripts/silhouettes.mjs
 node scripts/lineup-motion.mjs
 SCENE_ONLY=1 blender -b --python-exit-code 1 -P scripts/studio.py
 for suite in tests/*.mjs; do node "$suite" || exit 1; done
+python3 tests/frames-v15.py
 ```
+
+Optional comparison renders require the previous runtime in a separate directory. Set `MESH_PATH` to the absolute path of its `dist` directory. Run `MESH_PATH="$MESH_PATH" FILE=/tmp/before.jpg node scripts/portraits.mjs`, then `node scripts/comparison.mjs /tmp/before.jpg` and `MESH_PATH="$MESH_PATH" node scripts/portrait-motion.mjs`.
 
 ## Character models and training room (v12, historical)
 

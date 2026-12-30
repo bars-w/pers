@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="./art/faces/0.webp">
 <title>BEAST BREAK · Модели героев</title>
 <style>
 *{box-sizing:border-box}
@@ -338,7 +339,9 @@ function tick(time){
   head.getWorldPosition(target);
   target.y+=id===2?.074:.036;
   // Follow the face through a spin. Manual orbit is relative to that axis.
-  turn=Math.atan2(dir.x,dir.z)+[-.268,.213,.325,.207][frame]+angleFor(id)-yaw;
+  // View Inferno from the shoulder opposite his hammer.
+  const orbit=id===55?-.438:id===14?-.414:id===2?.402:[-.268,.213,.325,.207][frame];
+  turn=Math.atan2(dir.x,dir.z)+orbit+angleFor(id)-yaw;
   elevation=Math.max(-1.217,Math.min(1.217,pitch+.71*Math.asin(Math.max(-1,Math.min(1,dir.y)))));
 
  }

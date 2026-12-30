@@ -31,4 +31,4 @@ for(const [row,role] of Object.keys(ROLES).entries()){
   ctx.restore();
  }
 }
-writeFileSync('design/build-v14/silhouettes.png',canvas.toBuffer('image/png'));
+writeFileSync('design/build-v15/silhouettes.png',canvas.toBuffer('image/png'));

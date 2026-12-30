@@ -11,11 +11,18 @@ import {angleFor,periodFor} from '../dist/cast.mjs';
 
 function exportSheet(file,w,h,down,atlas,folder='rigframes'){
  const encode=`from PIL import Image
-import sys
+import os,sys
 w,h,down=map(int,sys.argv[1:4])
 im=Image.frombytes("RGBA",(w,h),sys.stdin.buffer.read())
 if down>1: im=im.resize((w//down,h//down),Image.Resampling.LANCZOS)
-im.save(sys.argv[4],"WEBP",quality=92 if down>1 else 82,method=3)`;
+# Concurrent previews must always see a complete WebP.
+out=sys.argv[4]
+tmp=out+'.'+str(os.getpid())+'.tmp'
+try:
+ im.save(tmp,"WEBP",quality=92 if down>1 else 82,method=3)
+ os.replace(tmp,out)
+finally:
+ if os.path.isfile(tmp):os.unlink(tmp)`;
  const result=spawnSync('python',['-c',encode,String(w),String(h),String(down),'dist/art/'+folder+'/'+file+'.webp'],{input:atlas,maxBuffer:160*1024*1024});
  if(result.status!==0)throw Error(result.stderr.toString());
  console.log(file,w/down,h/down);

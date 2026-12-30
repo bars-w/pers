@@ -44,13 +44,15 @@ export function raster(roots,camera,w,h,buf,zbuf){
      const spec=Math.max(0,-.309*nx+.355*ny+.882*nz)**(brass?26:14);
      const reflection=2*ny*nz;
      const glint=Math.max(0,1-Math.abs(reflection+.39))**10;
-     const light=(brass?.364:.463)+.295*a*a*(3-2*a)+.319*Math.max(0,key)+(brass?.311*Math.max(0,reflection+.15):0);
+     const light=(brass?.286:.393)+.332*a*a*(3-2*a)+.397*Math.max(0,key)+(brass?.396*Math.max(0,reflection+.15):0);
      const edge=Math.max(0,-nx*.744+ny*.502-nz*.444)**5;
-     const cool=(fur?.32:.227)*edge+(steel?.136:0)*glint;
-     const shine=spec*(brass?.916:steel?.266:fur?.038:.088)+(brass?.59*glint+.037:0);
-     v[idx]=Math.min(255,255*(C[j]*light+.043*(1-key)+.649*rim+.439*sky+shine+cool*.424));
-     v[idx+1]=Math.min(255,255*(C[j+1]*(light-.039)+.019*(1-key)+.501*rim+.277*sky+.837*shine+cool*.606));
-     v[idx+2]=Math.min(255,255*(C[j+2]*(light-.032)+.094*(1-key)+.434*rim+.183*sky+.531*shine+cool));
+     const cool=(fur?.433:.28)*edge+(steel?.191:0)*glint+.079*Math.max(0,.41*nx-.725*ny+.19*nz)**2;
+     const shine=spec*(brass?1.014:steel?.354:fur?.038:.084)+(brass?.72*glint+.024:0);
+     const velvet=fur?.19*(1-Math.abs(nz))**3*Math.max(0,ny+.11):0;
+     const warm=.838*rim+.616*sky+velvet;
+     v[idx]=Math.min(255,255*(C[j]*light+.031*(1-key)+warm+shine+cool*.424));
+     v[idx+1]=Math.min(255,255*(C[j+1]*(light-.044)+.012*(1-key)+warm*.696+.867*shine+cool*.606));
+     v[idx+2]=Math.min(255,255*(C[j+2]*(light-.051)+.087*(1-key)+warm*.523+.569*shine+cool));
      continue;
     }
     const lit=(.58+.18*Math.min(1,Math.max(0,(d+.35)*1.13))+.19*Math.max(0,d))*255;

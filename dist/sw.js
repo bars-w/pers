@@ -1,4 +1,4 @@
-const CACHE='beastbreak-v14.1.0';
+const CACHE='beastbreak-v15.0.0';
 const FILES=[
  "./",
  "./app.mjs",
@@ -66,6 +66,8 @@ const FILES=[
  "./heraldry.mjs",
  "./wild-motion.mjs",
  "./bestiary.mjs",
+ "./visage.mjs",
+ "./insignia.mjs",
  "./drape.mjs",
  "./silk.mjs",
  "./footwork.mjs",

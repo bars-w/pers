@@ -12,12 +12,27 @@ function plant({hip,knee,ankle,k,x,z,a,b,bend},height,step,raise){
  ankle.quaternion.copy(hip.quaternion).multiply(knee.quaternion).invert();
  ankle.rotateY(.097*k);
 }
-function face(r,a,aim,hit,lose,joy,call){
+function face(r,a,aim,hit,lose,joy,call,show,p){
+ const id=r.D.id,playful=[5,22,36,40,51,54].includes(id),fierce=[6,14,20,45,55].includes(id);
+ const inhale=sin(a-.341),look=beat((a/tau%1+1)%1,.041,.19,.427);
+ const greet=show?beat(p,.125,.451,.897):0,delight=(playful?.046:.022)*joy+(playful?.042:.014)*greet;
+ for(const corner of r.smile)corner.position.y=delight-.016*hit-.013*aim+.004*inhale;
+ if(r.nose)r.nose.scale.set(1+.036*inhale+.11*aim,1-.051*call,1+.019*inhale);
+ r.tongue.position.y=-.018+.016*call+.011*joy+.007*greet;
+ r.tongue.scale.y=.536+.593*call+.412*joy;
  const blink=beat((a/tau%1+1)%1,.698,.743,.79);
- const tight=Math.max(blink,.867*hit,lose),up=tight+(1-tight)*(.171*aim+.074*joy),down=tight+(1-tight)*(.142*joy+.055*aim);
- r.jaw.rotation.x=.025+.011*sin(a)+.328*call+.104*hit+.151*joy;
+ const tight=Math.max(blink,.867*hit,lose);
+ // A bow closes gently, a dance follows the hand, the sea spirit
+ // narrows her eyes on the return. The fox and bee wink with one eye.
+ const wink=!show?0:id===5?beat(p,.316,.495,.71)*.971:
+  id===40?beat(p,.125,.212,.309)*.862:id===51?beat(p,.507,.649,.82)*.659:
+  beat(p,.29,.404,.601);
+ r.jaw.rotation.x=.019+.011*sin(a)+(fierce?.411:.241)*call+.104*hit+.151*joy;
  for(let i=0;i<2;i++){
-  const k=i?1:-1,dx=.024*sin(a-.49)*(1-aim)-.019*k,dy=.009*cos(a)+.009*joy;
+  const k=i?1:-1,dx=(.021*sin(a-.49)+.016*look)*(1-aim)-.017*k,dy=.006*cos(a)+.009*joy+.004*greet;
+  const shut=Math.max(tight,playful?wink*((id===54||id===22)&&!i?.031:.844):0);
+  const up=shut+(1-shut)*((fierce?.286:.163)*aim+.069*joy+.027*look);
+  const down=shut+(1-shut)*(.168*joy+.078*aim+.062*greet);
   const lid=r.lids[i];
   r.eyes[i].scale.y=Math.max(.018,1-(up+down)*.5);
   r.eyes[i].position.y=(down-up)*.5*lid.ht;
@@ -27,7 +42,7 @@ function face(r,a,aim,hit,lose,joy,call){
   r.catchlights[i].position.set(.83*dx,.83*dy,-1.1*dx*dx-.033*up);
   r.brows[i].position.y=r.brows[i].userData.rest+.008*cos(a+i)+.022*joy+.014*hit-.039*aim;
   r.brows[i].rotation.z=k*(.114*aim-.21*joy);
-  const ear=r.ears[i];ear.rotation.z=ear.userData.rest+k*(.062*sin(2*a+i)-.172*aim-.351*lose);
+  const ear=r.ears[i];ear.rotation.z=ear.userData.rest+k*(.062*sin(2*a+i)-.172*aim-.351*lose+.142*beat(((a/tau+.467*i)%1+1)%1,.303,.373,.465));
  }
 }
 export function animateSpecies(r,t,{pose,p,active,travel,stunned,loop}){
@@ -51,12 +66,16 @@ export function animateSpecies(r,t,{pose,p,active,travel,stunned,loop}){
  const dash=(soar?.447:big?.271:.073)*leap;
  if(show){
   yaw+=spin*.557;nod+=.203*wind-.156*drive;
-  if(id===54||id===40)yaw+=tau*smooth((p-.127)/.754);
   if(id===17)nod+=.284*spin;
  }
  if(channel){bend-=.427*drive;nod-=.254*cast;roll+=.213*spin}
  if(big){bend-=.254*wind;nod-=.193*drive;roll+=.178*spin;yaw+=.439*spin}
- if(burst)yaw+=tau*smooth((p-.147)/.729);
+ // Rotate the full rig around its vertical axis. A full turn must not
+ // enter the neck counter-rotation or be attenuated with the torso lean.
+ // Fighters with grounded feet brace and release their shoulders instead.
+ if(burst&&r.limbs.length)yaw+=.422*spin;
+ const turn=burst&&!r.limbs.length?tau*smooth((p-.147)/.729):
+  show&&(id===54||id===40)?tau*smooth((p-.127)/.754):0;
 
  if(quad){
   const mass=id===7?.337:id===6?1.241:.858;
@@ -86,6 +105,7 @@ export function animateSpecies(r,t,{pose,p,active,travel,stunned,loop}){
   if(id===55){yaw+=.091+.219*wind-.227*drive;bend+=.139*drive+.054}
  }
  r.waist.position.set(shift,r.height+up,forward);
+ r.waist.rotation.y=turn;
  r.body.rotation.set(bend,yaw,roll,'YXZ');
  if(id===28){
   // Rear around the back haunches. Both forelimbs follow the rotating chest.
@@ -157,5 +177,5 @@ export function animateSpecies(r,t,{pose,p,active,travel,stunned,loop}){
    nodes[i].rotation.set(.049*cos(v)+.127*billow,.099*sin(v)+.084*billow,(kind==='River'?.132:.052)*cos(v)+.091*spin);
   }
  }
- face(r,a,aim,hit,lose,joy,drive+(show?.41*wind:0));deform(r);
+ face(r,a,aim,hit,lose,joy,drive+(show?.41*wind:0),show,p);deform(r);
 }

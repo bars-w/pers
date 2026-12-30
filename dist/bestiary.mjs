@@ -1,3 +1,4 @@
+import {insignia} from './insignia.mjs';
 // Species are built in court units. +Z points toward the opponent, y=0 is the floor.
 // Positions belong to the joint they move with, including accessories and hit sockets.
 import {joint as J,form as F,oval as O,plume as P,thread as L,band as B,gem as G,patch,mix} from './sculpt.mjs';
@@ -75,6 +76,14 @@ function leg(r,k,front,x,z,h,spread,step,radius,paint,kind){
  F(cuff,metal(ink,wide?0x597459:steel),[[-b*.367,r0*.94],[-b*.24,r0],[-b*.11,r0*.93],[b*.166,r0*1.082],[b*.279,r0*1.201]],12);
  for(const d of [-.358,-.224,.273])B(cuff,d===-.224?bronze:gold,0,b*d,0,r0*(d>0?1.18:.974),r0*(d>0?1.22:.969),.013);
  if(!hoof)G(cuff,gold,0,0,r0*1.05,w*.373,w*.678);
+ if(!hoof&&r.detail>0){
+  for(let n=-2;n<=2;n++){
+   const angle=n*.76,panel=J(cuff,sin(angle)*r0,0,cos(angle)*r0);panel.rotation.y=angle;
+   P(panel,metal(0x281638,r.D.look.dye),[[0,-b*.385,.013,.001],[0,-b*.219,.013,w*.321],[0,b*.116,.024,w*.39],[0,b*.23,.013,w*.33]],.294,7);
+   L(panel,gold,.006,[[-.323*w,b*.191,.042],[-w*.243,-b*.161,.031],[0,-b*.357,.021],[w*.243,-b*.161,.031],[w*.323,b*.191,.042]],5);
+   if(n===0)G(panel,r.D.look.iris,0,.018,.05,w*.214,w*.343);
+  }
+ }
  if(trousers)for(let q=-1;q<=1;q++)P(hip,grad(0xb33435,0x45102f),[[q*w*.65,-.07,w,.033],[q*w*.839,-.185,w*1.28,.076],[q*w*.775,-a*.861,w*.84,.03],[q*w*.467,-a,w*.699,.003]],.452);
  if(hoof){
   F(ankle,metal(0x25172c,0x513228),[[-.115,.072,.097,.036],[-.098,.091,.114,.039],[-.034,.084,.093,.027],[.023,.054,.072,.012],[.051,.039]],14);
@@ -99,10 +108,9 @@ function beast(r,lod){
  P(j,chest,[[0,-.046,-z*1.31,.028],[0,.007,-z*.998,x*.94],[0,.064,-z*.599,x*1.04],[0,.113,-z*.087,x*.845],[0,.14,z*.548,x*1.14],[0,.131,z*.861,x*.965],[0,.142,z*1.13,.052]],w/x,21,[0,1,0]);
  P(j,fur(mix(colour,ink,.35),coat),[[0,.079,z*.357,w*.921],[0,.191,z*.616,w*1.01],[0,.292,z*.758,w*.891],[0,shape[id][1]*.846,shape[id][2]*.94,w*.643],[0,shape[id][1],shape[id][2],.062]],.978,17);
  const chestpiece=J(j,0,.204,z*.724);
- if(!tree&&!dragon){
-  const plumes=stag?fur(0xddbc81,cream):wolf?fur(0x707ea1,0xf2f5ff):dragon?metal(0x731329,0xfc6b2b):fur(lion?0x762918:0xddc69f,lion?0xffa732:cream);
-  for(let layer=0;layer<2;layer++)scallops(chestpiece,plumes,.145+layer*.129,x*(1.044+.061*layer),w*.855,16,.22+layer*.063,w*.319,layer?pale:bronze);
-  const center=J(chestpiece,0,-.024,w*1.159);if(griffin||stag)center.position.y-=.114;clasp(center,0,0,0,stag?.074:.12,iris);
+ if(lion||griffin){
+  const plumes=fur(lion?0x762918:0xddc69f,lion?0xffa732:cream);
+  for(let layer=0;layer<2;layer++)scallops(chestpiece,plumes,.102+layer*.097,x*(1.044+.061*layer),w*.805,16,.168+layer*.046,w*.319,layer?pale:bronze);
  }
  for(const k of [-1,1]){
   for(const front of [true,false]){
@@ -136,15 +144,7 @@ function beast(r,lod){
    const sash=trail(r,j,[[k*.27,.268,.557],[k*.377,.384,.288],[k*.423,.257,-.066],[k*.539,.324,-.484],[k*.536,.461,-.843],[k*.611,.392,-1.194]],cloth(0x163154,0x3e9dea),.189,'Flag');
    sash.scale.x=1.04;
   }
-  if(lion||griffin){
-   const pauldron=J(j,k*x*.783,.251,z*.435);pauldron.rotation.y=k*1.02;
-   for(let n=0;n<3;n++){
-    const scale=1-n*.148;
-    O(pauldron,metal(0x221436,dye),0,-n*.098,n*.04,.281*scale,.212*scale,.192,0,18,11);
-    ring(pauldron,gold,0,-n*.097,n*.04+.109,.236*scale,.182*scale,.014);
-   }
-   clasp(pauldron,0,-.113,.267,.071,iris);
-  }
+
  }
  if(tree){
   const dome=J(j,0,.251,-.119);
@@ -153,10 +153,15 @@ function beast(r,lod){
    const n=l?7:11;
    for(let i=0;i<n;i++){
     const a=tau*(i+.5*l)/n,plate=J(dome,sin(a)*(l?.392:.661),l?.46:.229,cos(a)*(l?.441:.718));
-    plate.rotation.set(l?-.55:-1.07,a,0,'YXZ');
+    plate.rotation.set(l?.55:1.07,a,0,'YXZ');
     F(plate,metal(0x15312e,0x537543),[[-.144,.101],[-.017,.327],[.068,.283],[.129,.183],[.172,.081],[.177,.001]],6);
     const rim=Array.from({length:7},(_,q)=>[.281*sin(q*PI/3),.067,.281*cos(q*PI/3)]);
     L(plate,0xa9bf58,.014,rim);
+    L(plate,0x947330,.008,rim.map(([x,y,z])=>[.698*x,y+.063,.698*z]));
+    for(let d=0;d<3;d++){
+     const a=2.094*d;
+     P(plate,grad(0xb7b458,0x829e42),[[0,.172,0,.005],[.069*sin(a),.166,.069*cos(a),.038],[.149*sin(a),.132,.149*cos(a),.002]],.361,6,[0,1,0]);
+    }
    }
   }
   for(const y of [-.118,-.034])B(dome,y<-.1?0x82612d:0xf3cb69,0,y,0,.87,.954,.042);
@@ -169,6 +174,10 @@ function beast(r,lod){
    for(let q=0;q<7;q++){
     const a=q*2.399;
     O(pine,fur(0x104745,i>2?0xa9e846:0x59ac52),x+.151*cos(a),y+.089*sin(q*.606),z+.146*sin(a),.177,.098,.161,0,10,7);
+   }
+   for(let b=0;b<(lod>=1?18:7);b++){
+    const a=2.399*b,h=.196+.084*sin(b*5.123),f=x+h*cos(a),g=z+h*sin(a);
+    P(pine,grad(0x235444,i>2?0xa9d636:0x81b742),[[f,y+.005,g,.017],[f+.021*cos(a),y+.081,g+.021*sin(a),.047],[f+.089*cos(a),y+.13+.03*sin(b),g+.089*sin(a),.002]],.663,5);
    }
    if(i<2)pendant(r,pine,x,y-.03,z,.225,0x8bef8f);
   }
@@ -189,7 +198,7 @@ function beast(r,lod){
  if(lion){
   const sun=J(r.head,0,.128,-.329);
   for(let i=0;i<25;i++){
-   const a=tau*i/25,len=i%2?.911:1.089,lock=J(sun);lock.rotation.z=a;
+   const a=tau*i/25,len=(i%2?.965:1.138)+.083*sin(i*4.317),lock=J(sun);lock.rotation.z=a;
    P(lock,fur(0x7d2010,i%2?0xf1791c:0xffae38),[[0,.261,0,.11],[.068,.532,.11,.177],[.139,.768,.071,.104],[.131,len,-.105,.001]],.938,11);
    if(i%2===0)L(lock,gold,.013,[[.014,.557,.297],[.079,.749,.197],[.13,len,-.105]]);
   }
@@ -199,7 +208,7 @@ function bird(r){
  const {id,look:{coat,accent,dye,iris}}=r.D,j=r.body,owl=id===17;
  const w=owl?.453:.328;
  O(j,fur(dye,coat),0,-.013,0,w,.463,w*1.014,0,22,14);
- for(let i=0;i<3;i++)scallops(j,fur(i?accent:dye,cream),.173-i*.127,w*(1-.056*i),w,14,.241,w*.321,i===0?pale:accent);
+ for(let i=0;i<3;i++)scallops(j,fur(i?accent:dye,cream),.173-i*.109,w*(1-.086*i),w*(1-.068*i),14,.186,w*.312,i===0?pale:accent);
  for(const k of [-1,1]){
   const h=J(j,k*.128,-.209,.033);r.talons.push(h);
   F(h,metal(0x9c5e1b,pale),[[-.32,.042,.043,.125],[-.273,.061,.055,.119],[-.158,.048,.045,.086],[-.032,.073],[.032,.072]],10);
@@ -211,7 +220,6 @@ function bird(r){
   }
   vanes(j,k*.061,.161,-.11,6,owl?.591:.782,.086,dye,coat,1.094,k*2.554);
  }
- clasp(j,0,.151,w+.039,.09,iris);
  if(owl){
   // Concentric astronomical dial with moving hands, enamel moon and separate orbit.
   const orbit=J(j,0,.312,-.509);r.orbit=orbit;
@@ -246,7 +254,6 @@ function bee(r){
  F(abdomen,finish(2,(u,v)=>cos(u*20)>.091?mix(ink,0x743414,.286+.186*sin(v*PI*4)):mix(0xd8720b,pale,u)),[[-.524,.036],[-.413,.178],[-.327,.246],[-.162,.317],[.021,.312],[.21,.203],[.334,.064]],28);
  P(abdomen,metal(ink,gold),[[0,-.492,0,.081],[0,-.597,0,.048],[0,-.795,0,.001]],1);
  B(j,0xf5ab39,0,.149,0,.292,.283,.029);
- clasp(j,0,.022,.298,.117,0x52eeff);
  for(let k of [-1,1]){
   const g=J(r.head,k*.212,.243,.376);g.rotation.set(-.37,k*.45,0,'YXZ');
   O(g,ink,0,0,0,.191,.157,.109);
@@ -309,7 +316,6 @@ function aquatic(r){
    for(let i=0;i<7;i++)O(j,0x577bbc,k*(.426+.069*cos(i)),.08-.046*i,-.317+.053*i,.027,.054,.048,.439);
   }
   for(let i=0;i<6;i++)G(j,metal(0x165ca2,0xbcf3ff),0,.671-.122*i,-.249-.157*i,.196,.411);
-  clasp(j,0,.405,.626,.144,0x29baff);
  }else{
   // Continuous S-shaped river spirit, including a weighted fork at the tail.
   const body=J(j);
@@ -334,7 +340,6 @@ function aquatic(r){
    for(let i=0;i<5;i++)O(star,cream,.171*sin(i*1.257),.171*cos(i*1.257),0,.014);
   }
   r.strike=r.orbs[1];
-  clasp(j,0,.402,.221,.084,0x33ddee);
  }
 }
 // The articulated fingers of the fans each carry their own section of the print.
@@ -430,7 +435,6 @@ function brawler(r){
    const a=tau*i/21,x=sin(a),z=cos(a);
    O(j,i===0?gold:0x41172d,x*.421,.734-.251*z,z*.38,.055);
   }
-  clasp(j,0,.409,.367,.076,iris);
   const tail=trail(r,j,[[0,-.063,-.194,.062],[.252,-.232,-.534,.076],[.624,-.398,-.558,.082],[.957,-.221,-.52,.083],[1.087,.151,-.449,.081],[.959,.442,-.361,.07],[.811,.378,-.338,.017]],finish(2,t=>sin(t*57)>.56?accent:coat),1);
   tail.rotation.y=.126;
  }
@@ -495,7 +499,7 @@ function ritual(r){
 export function sculptSpecies(r,lod){
  const {D:{id},waist,body:j,head:h}=r;
  const [height,y,z,size,w]=shape[id];
- Object.assign(r,{wild:true,claws:[],quills:[],feet:[],weapons:[],palms:[],mantle:[],limbs:[],talons:[],insectLimbs:[],flippers:[],orbs:[],fans:[],ribs:[],height});
+ Object.assign(r,{wild:true,detail:lod,claws:[],quills:[],feet:[],weapons:[],palms:[],mantle:[],limbs:[],talons:[],insectLimbs:[],flippers:[],orbs:[],fans:[],ribs:[],height});
  waist.position.set(0,height,0);h.position.set(0,y,z);h.scale.set(size*w,size,size);
  r.restHead=h.position.clone();
  portraitSculpt(r,lod);ornaments(r,lod);
@@ -509,6 +513,7 @@ export function sculptSpecies(r,lod){
  else if(id===36||id===51)aquatic(r);
  else if(id===45||id===55)brawler(r);
  else ritual(r);
+ insignia(r,lod);
  if(id===4)r.strike=J(r.claws[4],0,-.126,.165);
  if(id===14)r.strike=J(h,0,-.166,.937);
  if(id===28)r.strike=J(r.talons[1],0,-.053,.31);

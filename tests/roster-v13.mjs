@@ -101,7 +101,7 @@ for(const b of ROSTER)for(let skill=0;skill<4;skill++){
   assert([...state.point.toArray(),...state.target.toArray()].every(Number.isFinite));
  }
 }
-const folder=new URL('../design/build-v14/models/',import.meta.url);
+const folder=new URL('../design/build-v15/models/',import.meta.url);
 const exported=new Set();
 for(const file of readdirSync(folder).filter(f=>f.endsWith('.glb'))){
  const buf=readFileSync(new URL(file,folder));

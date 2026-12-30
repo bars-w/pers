@@ -4,7 +4,7 @@ import os
 from mathutils import Vector
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-folder = os.path.abspath('design/build-v14')
+folder = os.path.abspath('design/build-v15')
 groups = [
     ('01 • Штурмовики', ['Iskra','Vetrik','Vulkano','Aurel','Raizen'], [1.206,.415,.761,-.713,.376], 1.24),
     ('02 • Защитники', ['Brum','Mokh','Solar','Fjord','Inferno'], [-.46,.669,-.832,-.578,.19], 1.13),

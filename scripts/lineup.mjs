@@ -14,7 +14,7 @@ const text=(v,x,y,s,color,font='DejaVu Sans',weight='bold')=>{ctx.fillStyle=colo
 ctx.fillStyle='#100e1a';ctx.fillRect(0,0,W,canvas.height);
 text('BEAST // BREAK',pad,66,33,'#f3ca79');
 text('Двадцать героев',pad,128,54,'#fceacf','DejaVu Serif');
-ctx.textAlign='right';text('ИГРОВЫЕ МОДЕЛИ    /    14',W-pad,66,20,'#b3a5bf');
+ctx.textAlign='right';text('ИГРОВЫЕ МОДЕЛИ    /    15',W-pad,66,20,'#b3a5bf');
 let x=W-pad;
 for(const tier of RARITIES.toReversed()){
  text(tier.name,x,123,24,tier.color);
@@ -49,4 +49,4 @@ for(const [row,role] of Object.keys(ROLES).entries()){
   ctx.restore();
  }
 }
-writeFileSync(process.argv[2]||'design/build-v14/roster.jpg',canvas.toBuffer('image/jpeg',96));
+writeFileSync(process.argv[2]||'design/build-v15/roster.jpg',canvas.toBuffer('image/jpeg',96));

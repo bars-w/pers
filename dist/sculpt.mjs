@@ -17,7 +17,18 @@ export function bake(root){
  root.traverse(j=>{let b=j.batch;if(!b)return;delete j.batch;
  const g=new T.BufferGeometry(); for(let [key,arr] of [['position',b.v],['color',b.c]])g.setAttribute(key,new T.Float32BufferAttribute(arr,3));
  if(b.uv)g.setAttribute("uv",new T.Float32BufferAttribute(b.uv,2));
- g.setIndex(b.i);g.computeVertexNormals();g.computeBoundingSphere();let m=new T.Mesh(g,ink);m.name='cel';j.add(m);
+ g.setIndex(b.i);g.computeVertexNormals();
+ // A wrapped surface has two UV coordinates on the seam, but shares
+ // one normal there. Keep the two vertices for texture interpolation.
+ if(b.seams){
+  const n=g.attributes.normal,a=V(),d=V();
+  for(let i=0;i<b.seams.length;i+=2){
+   const left=b.seams[i],right=b.seams[i+1];
+   a.fromBufferAttribute(n,left).add(d.fromBufferAttribute(n,right)).normalize();
+   n.setXYZ(left,a.x,a.y,a.z);n.setXYZ(right,a.x,a.y,a.z);
+  }
+ }
+ g.computeBoundingSphere();let m=new T.Mesh(g,ink);m.name='cel';j.add(m);
  if(!j.userData.fine){let outline=new T.Mesh(g,line);outline.name='outline';outline.renderOrder=1;j.add(outline)}
  });return root;
 }
@@ -46,6 +57,7 @@ function surf(j,c,n,k,fn,wrap=true){
  const metal=c.metal||fittings.has(c);
  if((paint||metal||c.iris)&&!b.uv)b.uv=Array(start*2).fill(-1);
  const stride=n+(paint&&wrap?1:0);
+ if(paint&&wrap)for(let y=0;y<k;y++)(b.seams??=[]).push(start+y*stride,start+y*stride+n);
  for(let y=0;y<k;y++)for(let x=0;x<stride;x++){
   const i=x===n?0:x,v=y/(k-1);
   let p=fn(i/(wrap?n:n-1),v,i,y);b.v.push(p[0],p[1],p[2]);

@@ -9,7 +9,7 @@ import {writeFileSync} from 'node:fs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 const {createCanvas}=createRequire(import.meta.url)('@napi-rs/canvas');
-const dst=new URL('../design/build-v14/',import.meta.url).pathname;
+const dst=new URL('../design/build-v15/',import.meta.url).pathname;
 const W=1280,H=720,N=84,fps=24;
 
 const fog=['#67313d','#694337','#154956','#353889'];

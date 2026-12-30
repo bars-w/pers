@@ -21,7 +21,7 @@ function png(){
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',head),chunk('IDAT',deflateSync(rows)),chunk('IEND',Buffer.alloc(0))]);
 }
 const cloth=png();
-const folder=new URL('../design/build-v14/models/',import.meta.url);
+const folder=new URL('../design/build-v15/models/',import.meta.url);
 mkdirSync(folder,{recursive:true});
 const names={0:'Iskra',1:'Brum',2:'Neri',3:'Zik',4:'Vetrik',5:'Blik',6:'Tuman',7:'Mokh',
  14:'Vulkano',17:'Nimb',20:'Solar',22:'Buzz',28:'Aurel',33:'Sumrak',36:'Fjord',40:'Vesper',

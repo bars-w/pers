@@ -19,7 +19,7 @@ for(const b of ROSTER){
   makeCreature(b,{lod}).traverse(o=>{if(o.name==='cel')n+=o.geometry.attributes.position.count});
   assert.equal(atob(shadows[id][lod+1]).length,n,'Re-bake costume shadows after geometry changes');
  }
- const buf=readFileSync(new URL('../design/build-v14/models/'+name+'.glb',import.meta.url));
+ const buf=readFileSync(new URL('../design/build-v15/models/'+name+'.glb',import.meta.url));
  assert.equal(buf.toString('utf8',0,4),'glTF');
  assert.equal(buf.readUInt32LE(4),2);
  assert.equal(buf.readUInt32LE(8),buf.length);

@@ -12,7 +12,7 @@ const W=1024,H=1256,S=488,fps=20,n=fps*4;
 const canvas=createCanvas(W,H),ctx=canvas.getContext('2d');
 const card=createCanvas(S,S),ink=card.getContext('2d'),frame=ink.createImageData(S,S);
 const pixels=new Uint32Array(frame.data.buffer),depth=new Float32Array(S*S);
-const outfile='design/build-v14/heroes.mp4';
+const outfile='design/build-v15/heroes.mp4';
 const ff=spawn('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgba','-s',W+'x'+H,'-r',String(fps),'-i','pipe:0','-an','-vcodec','libx264','-pix_fmt','yuv420p','-crf','17','-preset','veryfast','-threads','2','-movflags','+faststart',outfile],{stdio:['pipe','inherit','inherit']});
 function text(str,x,y,size,color,face='DejaVu Sans'){
  ctx.fillStyle=color;ctx.font='bold '+size+'px "'+face+'"';ctx.fillText(str,x,y);
@@ -26,7 +26,7 @@ function actor(id){
   const first=t<1.96,phase=Math.min(1,Math.max(0,first?t/1.94:(t-2.19)/1.52));
   const pose=first?'signature':moveFor(b,0);
   obj.rotation.y=angleFor(id)+.217*Math.sin(1.571*t);
-  animateCreature(obj,t,{pose,phase,travel:melee.has(pose)?Math.sin(phase*Math.PI)**2:0});
+  animateCreature(obj,t,{pose,phase,loop:true,travel:melee.has(pose)?Math.sin(phase*Math.PI)**2:0});
   obj.updateMatrixWorld(true);
  }
  for(let i=0;i<20;i++){pose(i*.2);bounds.expandByObject(obj,true)}

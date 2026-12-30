@@ -31,8 +31,13 @@ export function brocade(){
   const lattice=abs(cos(6*a)-cos(6*b));
   write(x,y,1,218+18*cut(lattice,.22)+9*sin(a*2+b)+19*noise()+6*fiber[y]);
   const path=(x+10*sin(2*b+a)+3*sin(5*b-2*a)+.5*sin(7*b))&255;
-  const hair=fiber[path]*(.71+.28*sin(b*3+path*1.63));
-  write(x,y,2,236+32*hair+6*noise()+4*cos(11*a+b));
+  // Tapered, staggered locks. Blend a long guide with two finer fibre layers.
+  // Lower contrast at the roots avoids a dark join on the folded tufts.
+  const taper=sin(PI*v)**.68;
+  const guide=cos(13*a+2.8*sin(b*2+a)+.38*sin(4*b-9*a));
+  const path2=(path+2*sin(3*b+4*a)+5*sin(b+13*a))&255;
+  const hair=fiber[path]*(.59+.41*sin(b*3+path*1.63))+.52*fiber[path2];
+  write(x,y,2,229+15*v+(.29+.71*taper)*(42*hair+8*guide+6*noise()+4*cos(27*a+b)));
   write(x,y,3,242+12*cos(a*8+2*sin(b*4))+3*noise());
  }
  pixels=image;
