@@ -1,3 +1,5 @@
+import {animateSpecies} from './wild-motion.mjs';
+import {animateLead} from './choreography.mjs';
 const {sin,cos,PI}=Math, clamp=x=>Math.max(0,Math.min(x,1));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
 const hit=(p,a,b,c)=>ease((p-a)/(b-a))*(1-ease((p-b)/(c-b)));
@@ -11,8 +13,10 @@ export function moveFor(b,index){
  return {assault:'slash',tank:'punch',control:'claw',support:'spark'}[b.role]
 }
 export const melee=new Set(['punch','slash','pounce','slam','claw']);
-export function animateCreature(root,t,{pose='idle',phase:p=0,active=false,travel=0,stunned=false}={}){
+export function animateCreature(root,t,{pose='idle',phase:p=0,active=false,travel=0,stunned=false,loop=false}={}){
  const {head,waist,body,arms,hands,legs,boots,ears,eyes,skirts,tails,streamers,wings,D}=root.userData.rig;
+ if(D.look)return animateSpecies(root.userData.rig,t,{pose,p,active,travel,stunned,loop});
+ if(D.frame!=null)return animateLead(root.userData.rig,t,{pose,phase:p,active,travel,stunned,loop});
  const seed=D.id*1.41,beat=t*(D.big?2.54:D.small?3.77:3.03)+seed,breathe=sin(beat),idle=sin(beat*.41),live=active?1.38:1;
  const wind=hit(p,0,.225,.45),strike=hit(p,.23,.49,.79),recover=hit(p,.46,.74,1),release=hit(p,.09,.43,.89),lift=sin(PI*p),pulse=sin(p*PI*2);
  let y=breathe*.017*live,lean=.03,twist=.12+idle*.056,roll=0,chin=.02+.035*cos(beat+.6),gaze=-.156+sin(beat*.42)*.104,tilt=.032*idle,step=0,float=0;

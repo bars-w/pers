@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BEAST BREAK · Модели героев</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#ffda90;--warm:#5b2b3c;--rule:#e1b06d52}
+body{margin:0;color:#f5ece4;background:#14111e;font:16px/1.35 system-ui,sans-serif}
+main{width:100%;height:100dvh;min-height:530px;display:grid;grid-template-columns:clamp(245px,23vw,358px) minmax(0,1fr)}
+aside{padding:clamp(18px,3vw,48px) clamp(18px,2.4vw,36px);border-right:1px solid var(--rule);display:flex;flex-direction:column;background:#15111fe8;z-index:3;gap:12px}
+h1{font:bold clamp(36px,4vw,68px)/1.07 Georgia,serif;color:#ffefcf;margin:4px 0}
+h2{font-size:13px;font-weight:650;letter-spacing:.16em;color:var(--gold);margin:0 0 2.8vh}
+button,select{cursor:pointer;background:#2c2438;min-height:42px;border-radius:10px;border:1px solid var(--rule);font:600 14px system-ui;color:inherit;padding:9px 14px}
+button:hover,select:hover{border-color:var(--gold)}
+button:focus-visible,select:focus-visible{outline:2px solid #fff3c9}
+button[aria-pressed=true]{color:var(--gold);background:linear-gradient(105deg,#7242248f,#2e2032);border-color:#f5be70}
+nav{display:grid;gap:10px}
+nav button{display:flex;align-items:center;text-align:left;gap:14px;padding:7px;background:#201b2b;border-color:#aaa2bd2e;font-size:18px}
+img{width:clamp(45px,7.8vh,76px);aspect-ratio:1;border-radius:8px;display:block}
+small{display:block;color:#cebfcb;font-size:13px;font-weight:400;margin-top:3px}
+footer{margin-top:auto;color:#ae9db3;font-size:13px;line-height:1.55;border-top:1px solid var(--rule);padding-top:17px}
+section{min-width:0;min-height:0;position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;background:radial-gradient(ellipse at 53% 43%,var(--warm),#1a1424 71%)}
+header{position:absolute;left:4%;top:4%;pointer-events:none;z-index:2;text-shadow:0 1px 5px #140b19}
+header small{font-size:14px;color:#dfc6b5}
+#stage{min-height:0;position:relative;overflow:hidden}
+#spar{position:absolute;z-index:3;top:4%;right:4%;background-color:#231e32ef}
+#spar[aria-pressed=true]{background:linear-gradient(120deg,#814626,#362233)}
+button:disabled{opacity:.42;cursor:default}
+#stage.in-duel:before{display:none}
+#stage:before{content:'';position:absolute;top:var(--base,88%);left:50%;width:67%;height:11%;border-radius:100%;background:radial-gradient(ellipse,#0e041be8,transparent 71%);border:1px solid #e8ad656e;transform:translate(-50%,-50%)}
+canvas{position:absolute;inset:0;height:100%;width:100%;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+.tools{margin:0 auto;width:min(90%,880px);padding-bottom:22px}
+.row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+select{max-width:100%;min-width:160px}
+input[type=range]{accent-color:#efb76d;display:block;width:100%;margin:0 0 14px;cursor:pointer}
+#pause{min-width:102px}
+#progress{height:20px}
+@media(min-width:821px) and (max-width:1180px){
+ .tools{width:96%}
+ .row{gap:5px}
+ .row button,.row select{font-size:13px;padding:8px 9px}
+ #pause{min-width:94px}
+}
+@media(min-width:821px) and (max-width:964px){
+ .row{display:grid;grid-template-columns:repeat(6,1fr)}
+ .row select{grid-column:1/-1}
+}
+@media(max-width:820px){
+ main{grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr);min-height:540px}
+ aside{padding:9px;border-bottom:1px solid var(--rule);border-right:none}
+ h2,footer,nav small{display:none}
+ nav{grid-template-columns:repeat(4,1fr);gap:5px}
+ nav button{flex-direction:column;justify-content:center;gap:2px;font-size:13px;padding:3px}
+ img{width:42px}
+ .tools{padding-bottom:10px;width:95%}
+ button,select{font-size:13px;min-height:37px;padding:6px 9px}
+ header{top:2%}
+ h1{font-size:28px}
+ header small{font-size:12px}
+ .row{gap:5px}
+ #pause{min-width:83px}
+ input[type=range]{margin-bottom:6px}
+}
+#hold,#character{position:absolute;z-index:3;top:calc(4% + 50px);right:4%;font-size:13px;color:#ffdf9e;background:#211429d9}
+#character[aria-pressed=true]{border-color:#ffda90;background:linear-gradient(120deg,#814626,#362233)}
+.tools{padding-top:6px}
+#progress{margin-bottom:10px}
+@media(max-width:820px){
+ #hold,#character{top:calc(2% + 42px);font-size:12px}
+ #spar{top:2%}
+ .tools{padding-top:3px}
+ #progress{margin-bottom:5px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ main{min-height:300px;grid-template-columns:116px minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+ aside{padding:5px 7px;gap:0;justify-content:center}
+ h2,footer,nav small,header small{display:none}
+ nav{grid-template-columns:1fr;gap:5px}
+ nav button{flex-direction:row;font-size:13px;gap:6px;padding:4px}
+ nav img{width:min(37px,13dvh)}
+ .tools{width:98%;padding:0 0 5px}
+ .row{display:flex;gap:4px}
+ button,select{font-size:12px;min-height:31px;padding:5px 7px}
+ #pause{min-width:80px}
+ select{min-width:120px;max-width:173px}
+ #hold,#character{top:auto;bottom:calc(100% - 78px)}
+ #progress{margin:0 0 2px}
+ h1{font-size:23px}
+}
+aside{min-height:0;min-width:0;overflow:hidden}
+h2{margin-bottom:3px}
+nav{grid-auto-rows:max-content;overflow:auto;overscroll-behavior:contain;scrollbar-color:#916b51 #201b2b;scrollbar-width:thin;padding:1px 5px 1px 1px}
+nav button{min-width:0;scroll-margin:5px}
+nav button[aria-pressed=true] img{outline:2px solid #eabd7a;outline-offset:-1px}
+.browse{display:flex;align-items:center;justify-content:space-between;gap:6px;color:#edce9c}
+.browse button{min-height:30px;font:24px/1 system-ui;width:38px;display:grid;place-items:center;padding:0 0 4px;background:#282135}
+output{font:bold 14px system-ui;font-variant-numeric:tabular-nums}
+footer{padding-top:10px;font-size:12px}
+@media(min-width:821px){
+ nav{grid-template-columns:1fr}
+ nav button{gap:10px;font-size:16px}
+ nav small{font-size:12px}
+ nav img{width:clamp(42px,6.6vh,60px)}
+ aside{padding:clamp(13px,2.1vw,36px) clamp(10px,1.8vw,33px)}
+}
+@media(max-width:820px) and (min-height:521px),(max-width:820px) and (orientation:portrait){
+ aside{position:relative;padding:6px 38px 6px;gap:0}
+ .browse{position:absolute;inset:0 3px;pointer-events:none}
+ .browse button{pointer-events:auto;font-size:26px;width:31px;height:53px;padding:0 0 5px}
+ output{display:none}
+ nav{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:max(70px,calc((100% - 15px)/4));padding:1px;scroll-snap-type:x mandatory;scrollbar-width:none}
+ nav button{scroll-snap-align:start;scroll-margin:0;font-size:12px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .browse{display:none}
+ nav{grid-template-columns:1fr;padding:0 1px;scrollbar-width:none}
+ aside{padding:5px}
+ nav button{font-size:11px;gap:4px}
+ nav img{width:min(32px,11dvh)}
+}
+</style>
+<main>
+<aside>
+<h2>BEAST // BREAK</h2>
+<div class="browse">
+<button aria-label="Предыдущий герой" id="prev">‹</button>
+<output id="count" aria-live="polite"></output>
+<button aria-label="Следующий герой" id="next">›</button>
+</div>
+<nav aria-label="Герои"></nav>
+<footer>Потяните модель, чтобы повернуть её. Колесо мыши меняет масштаб. Передвиньте ползунок, чтобы рассмотреть отдельную позу.</footer>
+</aside>
+<section>
+<header><h1>Искра</h1><small>Потяните для поворота</small></header>
+<button id="spar" aria-pressed="false">Поединок</button>
+<button id="hold" hidden>Момент удара</button>
+<button id="character" aria-pressed="false">Характер</button>
+<div id="stage"></div>
+<div class="tools">
+<input aria-label="Кадр" type="range" min="0" max="1000" value="0" id="progress">
+<div class="row">
+<select aria-label="Движение" id="motion"></select>
+<button id="pause">Пауза</button>
+<button id="spin" aria-pressed="false">Поворот</button>
+<button id="closeup" aria-pressed="false">Портрет</button>
+<button id="slow" aria-pressed="false">× 0,5</button>
+<button id="minus" aria-label="Отдалить">−</button><button id="plus" aria-label="Приблизить">+</button>
+<button id="reset">Сброс</button>
+</div></div>
+</section>
+</main>
+<script type="importmap">{"imports":{"bb/":"./"}}</script>
+<script type="module">
+import {T,makeCreature,animateCreature} from 'bb/creatures.mjs';
+import {ROSTER,ROLES,getBeast} from 'bb/data.mjs';
+import {angleFor,periodFor,frameFor,profiles,framing} from 'bb/cast.mjs';
+import {melee,moveFor} from 'bb/motion.mjs';
+import {raster} from 'bb/software.mjs';
+import {gpuRenderer} from 'bb/render-runtime.mjs';
+import {relics} from 'bb/relics.mjs';
+import {partners,spar,impact,track,courtyard} from 'bb/duel.mjs';
+import {batchRig} from 'bb/gpu-rig.mjs';
+const $=s=>document.querySelector(s),stage=$('#stage'),range=$('#progress'),motion=$('#motion');
+const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,80);
+const gpu=gpuRenderer(),canvas=gpu?.domElement||document.createElement('canvas'),ctx=gpu?null:canvas.getContext('2d');
+const keys=['idle',0,1,2,3,'guard','burst','hit','victory','defeat','signature'];
+const signature=Object.fromEntries(ROSTER.map(b=>[b.id,profiles[b.id]?.action??['Лисий прищур','Клятва стража','Приветствие','Подмигивание'][b.id]]));
+const signatureIndex=keys.indexOf('signature');
+const faceURL=id=>'./art/faces/'+id+'.webp';
+const models=new Map();
+const nav=ROSTER.map(b=>{
+ const button=document.createElement('button');
+ button.dataset.id=b.id;
+ button.innerHTML='<img alt=""><span>'+b.name+'<small>'+ROLES[b.role]+'</small></span>';
+ button.querySelector('img').src=faceURL(b.id);
+ button.onclick=()=>load(b.id);
+ $('nav').append(button);return button;
+});
+const step=delta=>load(ROSTER[(ROSTER.findIndex(b=>b.id===id)+delta+nav.length)%nav.length].id);
+$('#prev').onclick=()=>step(-1);
+$('#next').onclick=()=>step(1);
+$('nav').onkeydown=e=>{
+ if(!['ArrowLeft','ArrowUp','ArrowDown','ArrowRight'].includes(e.key))return;
+ e.preventDefault();step(e.key==='ArrowLeft'||e.key==='ArrowUp'?-1:1);
+ $('nav [aria-pressed=true]').focus({preventScroll:true});
+};
+const halo=document.createElement('canvas'),fx=halo.getContext('2d'),trail=[];
+halo.style.pointerEvents='none';
+const ground=document.createElement('canvas'),floor=ground.getContext('2d'),art=new Image();
+ground.style.pointerEvents='none';ground.hidden=true;
+stage.append(ground,canvas,halo);
+art.onload=()=>{dirty=true};art.src='./art/court.webp';
+let opponent=null;
+function rig(i){
+ let m=models.get(i);
+ if(m)models.delete(i);
+ else{
+  m=makeCreature(getBeast(i),{lod:gpu?2:1});
+  if(gpu)m=batchRig(m);
+ }
+ models.set(i,m);
+ // A full tour on a phone must not keep twenty high-detail meshes resident.
+ if(models.size>4){
+  const [key,old]=models.entries().next().value;
+  models.delete(key);
+  old.userData.skeleton?.dispose();
+  old.traverse(obj=>obj.geometry?.dispose());
+ }
+ return m;
+}
+function pairing(enabled){
+ if(opponent)scene.remove(opponent);
+ opponent=enabled?rig(partners[id]):null;
+ if(enabled){
+  scene.add(opponent);
+  if(motion.selectedIndex<1||motion.selectedIndex>4)motion.selectedIndex=1;
+  closeup=spin=false;toggle('#closeup',false);toggle('#spin',false);
+ }else model.position.set(0,0,0);
+ $('#closeup').disabled=$('#spin').disabled=enabled;
+ stage.classList.toggle('in-duel',enabled);ground.hidden=!enabled;
+ toggle('#spar',enabled);
+ $('#hold').hidden=!enabled;
+ $('#character').hidden=enabled;
+ toggle('#character',false);
+ if(enabled){
+  const skill=getBeast(id).skills[motion.selectedIndex-1];
+  $('#hold').textContent=['heal','teamheal','shield'].includes(skill.type)?'Пик приёма':'Момент удара';
+ }
+ $('header small').textContent=enabled?'Противник — '+getBeast(partners[id]).name:'Потяните для поворота';
+ trail.length=0;scale=1;phase=0;pitch=.124;yaw=angleFor(id);pause(false);dirty=true;
+}
+$('#spar').onclick=()=>pairing(!opponent);
+$('#hold').onclick=()=>{
+ phase=.47;range.valueAsNumber=470;trail.length=0;pause(true);dirty=true;
+};
+function drawPair(skill){
+ const duo=[model,opponent],t=phase*2.4;
+ const state=spar(...duo,getBeast(id),skill,phase,t);
+ const w=canvas.width,h=canvas.height;
+ const {project,unit}=track(camera,state,duo,w,h,{scale,yaw:.55*Math.sin(yaw-angleFor(id)),pitch:Math.max(-.1,Math.min(.5,pitch))});
+ if(art.naturalWidth)courtyard(floor,art,duo,project,unit);
+ if(gpu)gpu.render(scene,camera);
+ else{raster(duo,camera,w,h,rgba,depth);ctx.putImageData(pixels,0,0)}
+ fx.clearRect(0,0,w,h);
+ relics(fx,model,project,t,phase,trail);
+ impact(fx,state,project,unit);
+}
+let closeup=false;
+let id=0,model,yaw,pitch,scale,paused=false,spin=false,slow=false,phase=0,dirty=true,last=0,drag=null,rgba,depth,pixels;
+const toggle=(s,v)=>$(s).setAttribute('aria-pressed',String(v));
+const pause=v=>{paused=v;$('#pause').textContent=v?'Продолжить':'Пауза'};
+function reset(){pairing(false);closeup=false;toggle('#closeup',false);trail.length=0;yaw=angleFor(id);pitch=.124;scale=1;phase=0;spin=false;toggle('#spin',false);slow=false;toggle('#slow',false);pause(false);dirty=true}
+function load(i){
+ if(model)scene.remove(model);
+ id=i;
+ const wasDuel=!!opponent,move=motion.selectedIndex,wasClose=closeup;
+ model=rig(i);reset();scene.add(model);
+ const index=ROSTER.findIndex(b=>b.id===id);
+ nav.forEach((b,n)=>b.setAttribute('aria-pressed',String(n===index)));
+ nav[index].scrollIntoView({block:'nearest',inline:'nearest'});
+ $('#count').textContent=(index+1)+' / '+nav.length;
+ $('h1').textContent=getBeast(i).name;
+ document.documentElement.style.setProperty('--warm',['#773642','#704833','#14595b','#323778'][id]??('color-mix(in srgb, '+getBeast(id).e.color+' 42%, #130d23)'));
+ motion.replaceChildren(...['Стойка',...getBeast(i).skills.map(s=>s.name),'Защита','Разлом','Получение урона','Победа','Поражение',signature[id]].map((v,n)=>new Option(v,n)));
+ if(wasDuel){motion.selectedIndex=move;pairing(true)}
+ else if(move>=0){
+  motion.selectedIndex=move;portrait(wasClose);displayMove();
+ }
+}
+function zoom(step){scale=Math.max(.65,Math.min(2.4,scale*step));dirty=true}
+
+$('#pause').onclick=()=>pause(!paused);
+$('#spin').onclick=()=>{spin=!spin;toggle('#spin',spin)};
+function portrait(enabled){
+ closeup=enabled;toggle('#closeup',enabled);
+ scale=1;pitch=enabled?.038:.124;yaw=angleFor(id);
+ dirty=true;trail.length=0;
+}
+function displayMove(){
+ const show=motion.selectedIndex===signatureIndex;
+ toggle('#character',show);
+ if(!opponent)$('header small').textContent=show?signature[id]:'Потяните для поворота';
+}
+$('#closeup').onclick=()=>portrait(!closeup);
+$('#character').onclick=()=>{
+ const enabled=motion.selectedIndex!==signatureIndex;
+ motion.selectedIndex=enabled?signatureIndex:0;
+ portrait(enabled);displayMove();
+ phase=0;pause(false);dirty=true;
+};
+$('#slow').onclick=()=>{slow=!slow;toggle('#slow',slow)};
+$('#reset').onclick=()=>{motion.value=0;reset()};
+$('#plus').onclick=()=>zoom(1.16);
+$('#minus').onclick=()=>zoom(1/1.16);
+motion.onchange=()=>{
+ if(opponent)pairing(motion.selectedIndex>=1&&motion.selectedIndex<=4);
+ displayMove();
+ trail.length=0;phase=0;pause(false);dirty=true};
+range.oninput=()=>{trail.length=0;phase=range.valueAsNumber/1000;pause(true);dirty=true};
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];spin=false;toggle('#spin',false)};
+canvas.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.012;pitch=Math.max(-.55,Math.min(.86,pitch+.009*(e.clientY-drag[1])));drag=[e.clientX,e.clientY];dirty=true};
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>drag=null;
+canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015))};
+function resize(){
+ const w=stage.clientWidth,h=stage.clientHeight,d=Math.min(window.devicePixelRatio||1.25,Math.sqrt((gpu?2200000:1090000)/(w*h)));
+ if(gpu)gpu.setSize(w*d,h*d,false);
+ else{
+  canvas.width=w*d;canvas.height=h*d;
+  pixels=ctx.createImageData(canvas.width,canvas.height);rgba=new Uint32Array(pixels.data.buffer);depth=new Float32Array(rgba.length);
+ }
+ ground.width=halo.width=canvas.width;ground.height=halo.height=canvas.height;
+ trail.length=0;dirty=true;
+}
+function tick(time){
+ requestAnimationFrame(tick);
+ if(time-last<(gpu?14:32)||document.hidden)return;
+ const dt=Math.min(.09,(time-last)/1000);last=time;
+ if(!dirty&&paused&&!spin)return;
+ dirty=false;
+ const index=Number(motion.value),key=keys[index],pose=typeof key==='number'||['guard','burst'].includes(key)?moveFor(getBeast(id),key):key;
+ const period=periodFor(id),frame=frameFor(id);
+ const duration=opponent?2.45:[period,.825,1.04,1.04,1.56,1.04,1.56,.471,1.04,.755,2.16][index];
+ if(!paused){
+  phase+=dt*(slow?.5:1)/duration;
+  if(phase>=1&&key==='defeat'){phase=1;pause(true)}
+  else phase%=1;
+ }
+ if(spin)yaw+=dt*.86;
+ range.value=phase*1000;
+ if(opponent)return drawPair(index-1);
+ const ratio=canvas.width/canvas.height;
+ model.rotation.y=closeup?0:yaw;
+ animateCreature(model,phase*period,{loop:true,pose,phase,travel:melee.has(pose)?Math.sin(phase*Math.PI)**2:0});
+ const target=new T.Vector3();
+ let turn=0,elevation=pitch;
+ if(closeup){
+  const head=model.userData.rig.head,dir=new T.Vector3(0,0,1).applyQuaternion(head.getWorldQuaternion(new T.Quaternion()));
+  head.getWorldPosition(target);
+  target.y+=id===2?.074:.036;
+  // Follow the face through a spin. Manual orbit is relative to that axis.
+  turn=Math.atan2(dir.x,dir.z)+[-.268,.213,.325,.207][frame]+angleFor(id)-yaw;
+  elevation=Math.max(-1.217,Math.min(1.217,pitch+.71*Math.asin(Math.max(-1,Math.min(1,dir.y)))));
+
+ }
+ const [cy,half,width]=framing[id]??[[1.125,1.227,1.302,1.015][frame],[1.51,1.61,1.694,1.4][frame],1.913];
+ const gesturing=index>0&&id>=4;
+ const extra=gesturing?(id===4||id===28||id===40?.458:.295):index?.228:0;
+ const face=framing[id]?Math.max(.388,model.userData.rig.head.scale.y*.843):null;
+ const extent=closeup?Math.max(face??[.481,.61,.536,.493][frame],(face??[.498,.574,.524,.536][frame])/ratio)/scale:
+  Math.max(half+extra,(width+(gesturing?.255:0))/ratio)/scale;
+ const aim=cy+(index?.081:0)+Math.max(0,scale-1)*.27;
+ camera.left=-extent*ratio;camera.right=-camera.left;camera.top=extent;camera.bottom=-extent;
+ if(!closeup)target.y=aim;
+ const radius=10*Math.cos(elevation);
+ camera.position.set(radius*Math.sin(turn),Math.sin(elevation)*10,radius*Math.cos(turn)).add(target);
+ camera.lookAt(target);
+ camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+ stage.style.setProperty('--base',(closeup?170:50+50*aim*Math.cos(pitch)/extent)+'%');
+ if(gpu)gpu.render(scene,camera);
+ else{raster([model],camera,canvas.width,canvas.height,rgba,depth);ctx.putImageData(pixels,0,0)}
+ fx.clearRect(0,0,halo.width,halo.height);
+ if(!closeup)relics(fx,model,v=>{
+  v.project(camera);return {x:(.5+.5*v.x)*halo.width,y:(.5-.5*v.y)*halo.height};
+ },phase*duration,index>=1&&index<=6?phase:0,trail);
+}
+const start=Number(location.hash.slice(1));
+load(getBeast(start)?start:0);
+$('#character').click();resize();new ResizeObserver(resize).observe(stage);requestAnimationFrame(tick);
+</script>
+<!-- Three.js license: ./vendor/THREE-LICENSE -->
+</html>

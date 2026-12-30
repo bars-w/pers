@@ -1,15 +1,18 @@
 import {T} from './sculpt.mjs';
-// Offline asset baker and one-time fallback terrain raster. Never used per gameplay frame.
+import {brocade,side} from './brocade.mjs';
+// Depth raster for offline sheets, single-hero inspection and static fallback terrain.
 const mat=new T.Matrix4(),vp=new T.Matrix4(),normal=new T.Matrix3(),mv=new T.Matrix4();
 let projected=new Float32Array(0);
 export function raster(roots,camera,w,h,buf,zbuf){
  buf.fill(0);zbuf.fill(Infinity);camera.updateMatrixWorld();vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
 
  for(let root of roots){
+  const parade=root.userData.rig?.D.frame!=null;
   root.updateMatrixWorld(true);
   root.traverseVisible(mesh=>{
    if(mesh.name!=='cel')return;
    const g=mesh.geometry,P=g.attributes.position.array,N=g.attributes.normal.array,C=g.attributes.color.array,I=g.index.array;
+   const uv=g.attributes.uv?.array,cloth=uv&&brocade();
    if(P.length*2>projected.length)projected=new Float32Array(P.length*2);
    const v=projected,offset=P.length,m=mat.multiplyMatrices(vp,mesh.matrixWorld).elements;
    const nm=normal.getNormalMatrix(mv.multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld)).elements;
@@ -21,6 +24,35 @@ export function raster(roots,camera,w,h,buf,zbuf){
     let X=N[j],Y=N[j+1],Z=N[j+2],idx=offset+j;
     let nx=nm[0]*X+nm[3]*Y+nm[6]*Z,ny=nm[1]*X+nm[4]*Y+nm[7]*Z,nz=nm[2]*X+nm[5]*Y+nm[8]*Z;
     const len=1/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1),d=(-.48*nx+.758*ny+.427*nz)*len;
+    if(parade){
+     nx*=len;ny*=len;nz*=len;
+     if(uv&&uv[j/3*2]===-3){
+      for(let q=0;q<3;q++)v[idx+q]=Math.min(255,C[j+q]*(238+25*Math.max(0,nz)));
+      continue;
+     }
+     if(uv&&uv[j/3*2]>.5&&uv[j/3*2+1]>.5){
+      v[idx]=Math.min(255,C[j]*350+19);v[idx+1]=Math.min(255,C[j+1]*337+16);v[idx+2]=Math.min(255,C[j+2]*319+9);
+      continue;
+     }
+     const key=-.547*nx+.602*ny+.582*nz;
+     const a=Math.max(0,Math.min(1,(key+.23)/.57));
+     const material=uv?uv[j/3*2]:-1;
+     const brass=material===-2,fur=material>=0&&material<.5&&uv[j/3*2+1]>.5;
+     const steel=material>.5;
+     const rim=(1-Math.abs(nz))**2*Math.max(0,.78*nx+.65*ny);
+     const sky=Math.max(0,.59*nx+.711*ny-.377*nz)**4;
+     const spec=Math.max(0,-.309*nx+.355*ny+.882*nz)**(brass?26:14);
+     const reflection=2*ny*nz;
+     const glint=Math.max(0,1-Math.abs(reflection+.39))**10;
+     const light=(brass?.364:.463)+.295*a*a*(3-2*a)+.319*Math.max(0,key)+(brass?.311*Math.max(0,reflection+.15):0);
+     const edge=Math.max(0,-nx*.744+ny*.502-nz*.444)**5;
+     const cool=(fur?.32:.227)*edge+(steel?.136:0)*glint;
+     const shine=spec*(brass?.916:steel?.266:fur?.038:.088)+(brass?.59*glint+.037:0);
+     v[idx]=Math.min(255,255*(C[j]*light+.043*(1-key)+.649*rim+.439*sky+shine+cool*.424));
+     v[idx+1]=Math.min(255,255*(C[j+1]*(light-.039)+.019*(1-key)+.501*rim+.277*sky+.837*shine+cool*.606));
+     v[idx+2]=Math.min(255,255*(C[j+2]*(light-.032)+.094*(1-key)+.434*rim+.183*sky+.531*shine+cool));
+     continue;
+    }
     const lit=(.58+.18*Math.min(1,Math.max(0,(d+.35)*1.13))+.19*Math.max(0,d))*255;
     const spec=Math.max(0,d-.86)*95,edge=1-Math.min(1,Math.abs(nz)*len),rim=Math.max(0,nx*.8+ny*.5)*len*edge**3*62,blue=1-d;
     v[idx]=Math.min(255,lit*C[j]+4*blue+rim+spec);
@@ -35,6 +67,7 @@ export function raster(roots,camera,w,h,buf,zbuf){
     let dx=bx-ax,dy=by-ay,ex=cx-ax,ey=cy-ay,area=dx*ey-dy*ex;
     if(area===0)continue;
     let udx=ey/area,udy=-ex/area,vdx=-dy/area,vdy=dx/area;
+    const ia=a/3*2,ib=b/3*2,ic=c/3*2,printed=uv&&uv[ia]>=0;
     let az=v[a+2],bz=v[b+2]-az,cz=v[c+2]-az,col=0;
     for(let y=y0;y<=y1;y++){
      let u=(x0-ax)*udx+(y-ay)*udy,q=(x0-ax)*vdx+(y-ay)*vdy,o=y*w+x0;
@@ -42,7 +75,14 @@ export function raster(roots,camera,w,h,buf,zbuf){
       if(u<-.00001||q<-.00001||u+q>1.00001)continue;
       let z=az+bz*u+cz*q;if(z>zbuf[o])continue;
       let s=1-u-q,j=a+offset,k=b+offset,l=c+offset;
-      col=0xff000000|((v[j]*s+v[k]*u+v[l]*q)|0)|((v[j+1]*s+v[k+1]*u+v[l+1]*q)<<8)|((v[j+2]*s+v[k+2]*u+v[l+2]*q)<<16);
+      if(printed){
+       const fx=(uv[ia]*s+uv[ib]*u+uv[ic]*q)*side,fy=(uv[ia+1]*s+uv[ib+1]*u+uv[ic+1]*q)*side;
+       const tex=(fy|0)*side+(fx|0);
+       const gain=w>500?cloth[tex*4]/255:(uv[ia+1]>.5?.929:.842);
+       s*=gain;
+       const d=u*gain,e=q*gain;
+       col=0xff000000|((v[j]*s+v[k]*d+v[l]*e)|0)|((v[j+1]*s+v[k+1]*d+v[l+1]*e)<<8)|((v[j+2]*s+v[k+2]*d+v[l+2]*e)<<16);
+      }else col=0xff000000|((v[j]*s+v[k]*u+v[l]*q)|0)|((v[j+1]*s+v[k+1]*u+v[l+1]*q)<<8)|((v[j+2]*s+v[k+2]*u+v[l+2]*q)<<16);
       zbuf[o]=z;buf[o]=col;
      }
     }

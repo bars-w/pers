@@ -81,7 +81,7 @@ for(let b of ROSTER){
  }
  m.traverse(o=>o.geometry?.dispose());
 }
-assert.equal(n,224);assert.equal(images.size,56);assert.equal(poses.size,20);
+assert.equal(n,ROSTER.length*4);assert.equal(images.size,ROSTER.length);assert.equal(poses.size,20);
 for(let i=0;i<6;i++)assert.equal(talentWheel(profile,ROSTER[0],i).match(/data-act="node"/g).length,6);
 for(let name of ['extra','moon','gate','moves','brand','icons'])assert(statSync(new URL('../dist/art/'+name+'.webp',import.meta.url)).size>50000);
 console.log({beasts:ROSTER.length,portraits:images.size,skills:n,actions:poses.size,fxSteps,distinctPoses:styles.size,triangles:[Math.min(...triangles),Math.max(...triangles)]});

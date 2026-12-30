@@ -1,5 +1,5 @@
 import * as X from './systems.mjs';
-import {ROSTER,getBeast,QUESTS,ELEMENTS} from './data.mjs';
+import {ROSTER,getBeast,knownBeastId,savedRole,QUESTS,ELEMENTS} from './data.mjs';
 export const SAVE_KEY='beastbreak:v1';
 export const DAY=86400000;
 export const dateKey=(now=Date.now())=>new Date(now).toISOString().slice(0,10);
@@ -13,7 +13,7 @@ export const CURRENCY={
  eventCoins:{name:'Жетоны события',icon:'⬢',color:'#7eeac9'},tickets:{name:'Билеты события',icon:'◫',color:'#79d4f7'},insight:{name:'Знания хранителей',icon:'☀',color:'#fde28f'},marks:{name:'Знаки святилища',icon:'♣',color:'#adf390'},xp:{name:'Опыт аккаунта',icon:'⬟',color:'#85edcb'}
 };
 const moneyKeys=Object.keys(CURRENCY).filter(k=>k!=='xp');
-export const EVENT_EXCLUSIVE=[52,53,54,55];
+export const EVENT_EXCLUSIVE=[54,55];
 export const CARD_UNLOCK=[10,16,24,32];
 export const RUNE_STATS={
  hp:{name:'Здоровье',icon:'♥',base:.045,desc:'Максимальное здоровье'},atk:{name:'Атака',icon:'⚔',base:.04,desc:'Сила урона и лечения'},
@@ -51,9 +51,34 @@ export function defaults(now=Date.now()){
  weekly:{week:weekKey(now),counters:{},claimed:[],exchange:{}},season:seasonState(now),event:eventState(now),vip:{until:0,last:null},offers:{date:dateKey(now),claimed:[]},
  history:[],achievements:[],pity:{standard:0,premium:0,rune:0},mail:[{id:'welcome-v2',title:'Добро пожаловать на арену',text:'Стартовый набор Академии и сигил мастерства.',bundle:{gold:700,essence:12,chests:{scout:1},runes:[{stat:'atk',rarity:0}],wildcards:[8,4,0,0]},claimed:false,date:now}],transactions:[],purchases:{},receipts:[],settings:{sound:true,quality:'auto'}};
 }
+// Keep retired unlocks and their original equipment in the export. Rune ownership
+// is calculated only from active heroes, so their runes can still be equipped.
+function migrateRoster(s,raw){
+ const retired=([id])=>knownBeastId(id)&&!getBeast(id);
+ const owned=Object.entries(raw.owned).filter(retired);
+ const cards=Object.entries(raw.cardBook||{}).filter(retired);
+ if(!owned.length&&!cards.length)return;
+ const archive=s.rosterArchive={
+  ...raw.rosterArchive,
+  owned:{...raw.rosterArchive?.owned,...Object.fromEntries(owned)},
+  cardBook:{...raw.rosterArchive?.cardBook,...Object.fromEntries(cards)}
+ };
+ if(s.team.every(getBeast))return;
+ archive.team=[...s.team];
+ const busy=new Set(s.team);
+ if(Array.isArray(s.extra?.expeditions))for(const e of s.extra.expeditions)if(e)busy.add(Number(e.beast));
+ s.team=s.team.map(id=>{
+  if(getBeast(id))return id;
+  const available=ROSTER.filter(b=>s.owned[b.id]&&!busy.has(b.id));
+  const next=available.find(b=>b.role===savedRole(id))??available[0]??ROSTER.find(b=>!busy.has(b.id));
+  s.owned[next.id]??=unitDefault();
+  busy.add(next.id);
+  return next.id;
+ });
+}
 export function normalizeState(raw,now=Date.now()){
  let base=defaults(now),old=raw?.version===1;
- if(!raw||![1,2,3].includes(raw.version)||!raw.owned||!Array.isArray(raw.team)||raw.team.length!==4||new Set(raw.team.map(Number)).size!==4||!raw.team.every(id=>getBeast(id)&&raw.owned[id]))return base;
+ if(!raw||![1,2,3].includes(raw.version)||!raw.owned||!Array.isArray(raw.team)||raw.team.length!==4||new Set(raw.team.map(Number)).size!==4||!raw.team.every(id=>knownBeastId(id)&&raw.owned[id]))return base;
  let s={...base,...raw,version:3,owned:{},cardBook:{...(raw.cardBook||{})},wildcards:Array.isArray(raw.wildcards)?raw.wildcards.slice(0,4):[20,8,0,0],pity:{...base.pity,...raw.pity},vip:{...base.vip,...raw.vip},login:{...base.login,...raw.login},settings:{...base.settings,...raw.settings},purchases:{...raw.purchases}};
  for(let [id,o] of Object.entries(raw.owned)){if(!getBeast(id)||!o)continue;let clean={...unitDefault(),...o};clean.level=clamp(Math.floor(Number(o.level)||1),1,15);clean.stars=clamp(Math.floor(Number(o.stars)||0),0,5);clean.ranks=Array.from({length:4},(_,i)=>clamp(Math.floor(Number(o.ranks?.[i])||1),1,5));clean.sockets=Array.from({length:3},(_,i)=>!!o.sockets?.[i]);clean.runes=Array.from({length:3},(_,i)=>typeof o.runes?.[i]==='string'?o.runes[i]:null);clean.talents=Array.from({length:3},(_,i)=>[0,1].includes(o.talents?.[i])?o.talents[i]:null);s.owned[id]=clean;if(old)s.cardBook[id]=Math.max(24,Number(o.shards)||0);}
  for(let k of [...moneyKeys,'xp','stage','wins','battles','trophies','peakTrophies'])s[k]=Math.max(k==='stage'?1:0,Math.floor(Number(s[k])||0));
@@ -65,6 +90,7 @@ export function normalizeState(raw,now=Date.now()){
  const runeIds=new Set(s.runes.map(r=>r.id)),equipped=new Set();for(let o of Object.values(s.owned))o.runes=o.runes.map((id,i)=>{if(!o.sockets[i]||!runeIds.has(id)||equipped.has(id))return null;equipped.add(id);return id;});
  if(old){s.gold+=900;s.dust+=100;s.keys+=1;s.wildcards=[Math.max(20,s.wildcards[0]),Math.max(8,s.wildcards[1]),s.wildcards[2],s.wildcards[3]];s.mail=base.mail;}
  s.daily={...base.daily,...s.daily};s.weekly={...base.weekly,...s.weekly};s.season={...base.season,...s.season};s.season.tier=Math.max(Number(s.season.tier)||0,s.season.premium?1:0);s.event={...base.event,...s.event};s.offers={...base.offers,...s.offers};s.reserve={...s.reserve};
+ migrateRoster(s,raw);
  X.normalizeExtended(s,now);syncCalendar(s,now);return s;
 }
 export function load(){try{return normalizeState(JSON.parse(localStorage.getItem(SAVE_KEY)||'null'));}catch{return defaults();}}
@@ -133,10 +159,13 @@ export const ROAD=[30,75,120,200,300,400,500,650,800,1000,1200,1450,1800,2100,25
 export function claimRoad(s,at){let q=ROAD.find(x=>x.at===at);if(!q||s.peakTrophies<at||s.roadClaims.includes(at))return false;s.roadClaims.push(at);reward(s,q.bundle,'Трофейная дорога '+at);return true;}
 export const ACCOUNT_ROAD=Array.from({length:40},(_,i)=>({level:i+1,bundle:(i+1)%5===0?{gems:45+i,dust:100,chests:{[i>=19?'royal':'veteran']:1},wildcards:[12,8,4,0]}:i%3===1?{gold:400+i*60,keys:1,essence:10+i}:{gold:300+i*65,wildcards:[8+i,3+Math.floor(i/3),0,0],essence:6+Math.floor(i/2)}}));
 export function claimAccount(s,lv){let q=ACCOUNT_ROAD.find(x=>x.level===lv);if(!q||playerLevel(s)<lv||s.accountClaims.includes(lv))return false;s.accountClaims.push(lv);reward(s,q.bundle,'Уровень аккаунта '+lv);return true;}
-export const COLLECTION_STEPS=[2,4,6,8];
+export function collectionSteps(element){
+ const size=ROSTER.filter(b=>b.element===element).length;
+ return [2,3].filter(n=>n<=size);
+}
 export function collectionCount(s,element){return ROSTER.filter(b=>b.element===element&&s.owned[b.id]).length;}
-export function collectionReward(n){return n===8?{chests:{legend:1},gems:100,dust:120}:n===6?{chests:{royal:1},gems:45,wildcards:[0,0,10,3]}:n===4?{chests:{veteran:1},essence:30,dust:70}:{gold:500,wildcards:[8,3,0,0]};}
-export function claimCollection(s,element,n){if(!ELEMENTS.find(e=>e.id===element)||!COLLECTION_STEPS.includes(n)||collectionCount(s,element)<n||s.collectionClaims.includes(element+':'+n))return false;s.collectionClaims.push(element+':'+n);reward(s,collectionReward(n),'Коллекция '+element+':'+n);return true;}
+export function collectionReward(n){return n===3?{chests:{veteran:1},essence:30,dust:70}:{gold:500,wildcards:[8,3,0,0]};}
+export function claimCollection(s,element,n){if(!ELEMENTS.find(e=>e.id===element)||!collectionSteps(element).includes(n)||collectionCount(s,element)<n||s.collectionClaims.includes(element+':'+n))return false;s.collectionClaims.push(element+':'+n);reward(s,collectionReward(n),'Коллекция '+element+':'+n);return true;}
 export const ACHIEVEMENTS=[{id:'collector',name:'Коллекционер',desc:'Открыть 12 зверьков',target:12,value:s=>Object.keys(s.owned).length,reward:{gems:45,gold:700,xp:150}},{id:'veteran',name:'Ветеран',desc:'Одержать 10 побед',target:10,value:s=>s.wins,reward:{gems:50,essence:20,xp:180}},{id:'explorer',name:'Исследователь',desc:'Дойти до 6-й главы',target:6,value:s=>s.stage,reward:{gold:1200,gems:30,xp:160}},{id:'ranked',name:'Покоритель лиги',desc:'Собрать 200 трофеев',target:200,value:s=>s.peakTrophies,reward:{gold:1000,gems:50,xp:200}},{id:'forge',name:'Мастер ковки',desc:'Собрать 5 сигилов',target:5,value:s=>s.runes.length,reward:{dust:250,chests:{veteran:1},xp:180}},{id:'elite',name:'Элитный отряд',desc:'Достичь 1800 силы отряда',target:1800,value:s=>s.team.reduce((a,id)=>a+power(s,id),0),reward:{chests:{royal:1},xp:250,gems:60}},{id:'codex',name:'Дикий пантеон',desc:'Открыть 28 зверьков',target:28,value:s=>Object.keys(s.owned).length,reward:{chests:{legend:1},gems:120,xp:400}}];
 export function claimAchievement(s,id){let q=ACHIEVEMENTS.find(q=>q.id===id);if(!q||s.achievements.includes(id)||q.value(s)<q.target)return false;s.achievements.push(id);reward(s,q.reward,'Достижение '+q.name);return true;}
 export const DAILY_QUESTS=[...QUESTS,{id:'arena',name:'Вызов арены',desc:'Сыграй 2 боя в лиге',target:2,reward:{honor:25,gold:250,xp:70}},{id:'event',name:'Событие дня',desc:'Сыграй 1 бой события',target:1,reward:{eventCoins:20,dust:30,xp:60}},{id:'craft',name:'Работа кузницы',desc:'Создай 1 сигил',target:1,reward:{dust:45,essence:10,xp:50}},{id:'battleChest',name:'Охотник за трофеями',desc:'Открой боевой сундук',target:1,reward:{gold:200,keys:1,xp:60}}];

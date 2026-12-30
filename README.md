@@ -4,23 +4,73 @@ Original local-first browser game. No mandatory backend, subscription, analytics
 ## Run
 Serve the `dist/` directory on any static HTTPS web host. Locally run `python3 -m http.server 8080 --directory dist` and open http://localhost:8080. The optional service worker caches the client after the first visit so it can also load offline. No build step, CDN, or npm install required.
 
-## Sakura update (v4)
+## Twenty playable heroes (v14)
+
+[3D viewer](design/build-v14/showroom.html) · [Lineup](design/build-v14/roster.jpg) · [Silhouettes](design/build-v14/silhouettes.png) · [Arena](design/build-v14/arena.jpg) · [Motion reel](design/build-v14/heroes.mp4) · [Blender project](design/build-v14/BeastBreak.blend) · [Collection](design/build-v14/collection.jpg) · [Roadmap in Russian](design/plan.md)
+
+The first release focuses on 20 heroes. Each role has five members. Eight common heroes are available at the start, followed by four rare, four epic and four legendary heroes. Kitsune and Inferno alternate as event-exclusive rewards. The seven elemental sets award progress at two heroes and, where possible, at three.
+
+Use **Коллекция** to filter by role, availability and element. Open a card and press **3D**. Switch between the 20 heroes using the portrait list or arrows. **Характер** previews a gesture. **Портрет** follows the head, **Поединок** adds a training partner and **Момент удара** pauses at contact. Previewing a locked hero leaves the save unchanged. The portable viewer embeds the same code, art and license in one HTML file for modern browsers.
+
+- `LAUNCH_IDS` in `dist/data.mjs` defines the active roster. Look up heroes with `getBeast(id)`. The original numeric keys stay stable for saves, cards and art. The legacy catalogue supports older profiles. `normalizeState` parks retired unlocks and their cards in `rosterArchive`, which is included in JSON exports. It fills affected team positions using available heroes and prefers matching roles. Sigils stay in the inventory. Already dispatched expeditions can finish.
+- `cast.mjs` keeps stable character IDs, timing and framing. The original four leads use `atelier.mjs` and `choreography.mjs`. For the other 16, `bestiary.mjs` builds the body and attack sockets, `heraldry.mjs` builds head ornaments and wings and `wild-motion.mjs` animates the joints. The combat role selects skill types independently of anatomy. Each GLB contains 11 in-place clips. Camera moves, contact alignment between two actors, particles and trails run in the game. The silent reel compares four rigs at a time.
+- `node tests/silhouettes-v14.mjs` compares 190 pairs of masks at one fixed angle and scale. It also checks stance assets, grounded feet and contact sockets. The overlap score is a regression check. Recognition by players needs playtesting.
+- The Blender file has four scenes with five actors each. Select a role in the scene menu and reveal an armature in the Outliner to inspect its NLA tracks. To change the runtime, edit the procedural sources and regenerate the assets.
+- Each actor uses three battle strips with 10 actions and 16 samples each, plus three double-resolution 16-frame stance strips and a 12-frame team strip. The sprite fallback loads the attack sheet on demand. The service worker caches the active set. Check the first download and memory use on target phones before release.
+
+Rebuild from the repository root with Node 22.2 or newer and Python with Pillow. The optional renders use `@napi-rs/canvas`, FFmpeg and Blender 4.3.
+
+```sh
+node scripts/bake-occlusion.mjs
+node scripts/bake-atlases.mjs
+node scripts/export-leads.mjs
+node scripts/showroom.mjs
+node scripts/lineup.mjs
+node scripts/silhouettes.mjs
+node scripts/lineup-motion.mjs
+SCENE_ONLY=1 blender -b --python-exit-code 1 -P scripts/studio.py
+for suite in tests/*.mjs; do node "$suite" || exit 1; done
+```
+
+## Character models and training room (v12, historical)
+
+[Previous viewer](design/build-v12/showroom.html) · [Previous Blender project](design/build-v12/BeastBreak.blend) · [v12 reel](design/build-v12/heroes.mp4)
+
+[Previous viewer](design/build-v11/showroom.html) · [v11 reel](design/build-v11/heroes.mp4) · [v11 studio render](design/build-v11/lineup.png)
+
+## Arena leads and interface (v8, historical)
+
+[Roadmap (RU)](design/plan.md) · [Character reel](design/build-v8/heroes.mp4) · [Screens](design/build-v8/screens.jpg) · [Before and after](design/build-v8/comparison.jpg)
+
+The first four heroes have new proportions, fur, costumes, weapons and choreography. The remaining 52 retain their prior models. See `vanguard.mjs`, `regalia.mjs` and `choreography.mjs`. The latter solves the legs in the character's local space, composes weapon pivots with the wrists, and times anticipation and follow-through around the game's 47% hit event. Hero inspection uses WebGL2 or a live CPU raster for the four leads. The reel is separately rendered at 30 fps using the game models and skill effects. It does not measure phone performance.
+
+In fallback battles the leads each have three directional sheets with 10 rows of 16 frames. A separate 12-frame high-resolution strip is used for each lead on the Team screen. The other 52 still have 5 frames per row in each of 3 directions, making 9,720 fallback battle frames total. Regenerate the leads with `node scripts/bake-atlases.mjs 0 1 2 3` from the repository root using Node and Python with Pillow. The City fox now opens Искра. Progression and the save format remain unchanged.
+
+## Dawn prototype (v7, historical)
+
+[Roadmap (RU)](design/plan.md) · [Screenshots](design/build-v7/screens.jpg)
+
+The five destinations are Shop, Collection, City, Team and Sanctuary. The City button stays in the middle. Team displays the current roster, with direct access to both arena and campaign. Upgrade previews use the existing effective stats calculation on a temporary copy. Save version and combat rules are unchanged.
+
+The live game is served from `dist/`. The standalone `design/screens.html` is an earlier wireframe.
+
+## Sakura update (v4, historical)
 The visual revision keeps the existing v3 save schema and progression. Open the fox on the city screen or any beast in the collection, drag the model to rotate it, and touch one of the four skill icons to preview its animation. Previews never spend resources, unlock skills or change a battle. The talent tab displays all three pairs of choices.
 
 The city has an illustrated background and animated falling petals. Collection portraits and the five guardian portraits are separate illustrations. The 56 fighters share a procedural chibi rig. Mesh proportions, attachments, fur, costume and posture vary by species and fighter. Their four skills each draw on a set of 20 motion families including guard and team burst. Accessories, expression, class, weapon, body type and element change the motion and particles. WebGL uses a perspective camera with painted scenery mapped onto ground and upright planes. The fallback uses the same articulated fighter meshes and a software depth buffer above the painted battlefield. The scenery is viewed from the combat camera.
 
 ## Game
-- 56 original beasts, 7 elements, 4 role classes, 4 rarity tiers; 8 starter beasts.
+- 20 playable heroes in 7 elements, 4 roles and 4 rarity tiers. Eight heroes are available from the start.
 - Tactical 4v4 individual turns, speed initiative, energy, basic attacks, target selection, 4 abilities (unlocks at level 3 and 6), guard, elemental weakness, stun, shields, healing, burn, haste, cleanse, energy steal, and team Break burst.
 - Campaign and arena against AI. Arena trophies unlock rank tiers; not network multiplayer.
 - Ten resources (gold, crystals, essence, sigil dust, keys, arena medals, event tokens, tickets, insights and sanctuary marks), plus XP, beast cards and rarity-specific universal cards. 15 beast levels, 5 skill ranks, 5 ascension stars, 3 branching talents, 3 socket slots and 6 sigil attributes. Collection mastery modifies combat stats.
 - Four timed battle chest grades, 4 standard slots and a reserve, keys and crystal acceleration. Two capsule pools with explicit base probabilities and pity thresholds, daily guaranteed beast offers and limited rotating resource exchanges.
-- 25 trophy milestones, 40 account milestone rewards, elemental collection sets, daily login cycle, daily/weekly missions, achievements and mailbox. 28-day season with 40 levels, free/gold/diamond tracks (120 rewards) and bonus tiers, plus unclaimed rewards forwarded to mail. Weekly rotating events with different battle modifiers, tickets, token exchange and 4 exclusive beasts.
+- 25 trophy milestones, 40 account milestone rewards, elemental collection sets, daily login cycle, daily/weekly missions, achievements and mailbox. 28-day season with 40 levels, free/gold/diamond tracks (120 rewards) and bonus tiers, plus unclaimed rewards forwarded to mail. Weekly rotating events with different battle modifiers, tickets, token exchange and 2 exclusive beasts.
 - Five guardian characters, 61 levels and three 20-point skill branches each; guardian bonuses affect the actual combat engine. 
 - Local sanctuary with 20 levels, four upgradeable buildings, contributions, permanent combat bonuses and timed reserve-beast expeditions.
 - Five-stage trials, separate weekly 15-level event pass with 30 rewards, 20-milestone growth fund with 40 rewards, selectable beast contracts, and eight rotating offers.
 - Optional 30-day club, 15 real-purchase SKU definitions and 4 rewarded-ad reward types (actual SDK disabled until integrated).
-- Portrait-first mobile lobby with four tabs. In portrait combat each side has a single row of four beasts. Landscape uses two groups on opposing sides.
+- Portrait-first mobile lobby with five tabs. In portrait combat each side has a single row of four beasts. Landscape uses two groups on opposing sides.
 - Local save, versioned schema, manual import/export, no automatic data transmission.
 - Animated original 3D creature assembly from geometry with articulated limbs, ears, tails and wings; idle, attack, cast, hit, defeat and victory motions; real-time particles and energy rings.
 
@@ -30,7 +80,7 @@ The city has an illustrated background and animated falling petals. Collection p
 `meta.mjs`: currency, upgrades, unlocks, progression, shops, missions, pass, persistence, platform integration.
 `creatures.mjs`: original procedural creature geometry and rig animation.
 `arena.mjs`: Three.js stage, camera, environment, animation and effects, portrait and loot rendering.
-`software.mjs`: software projection renderer for devices without WebGL2; no WebGL fallback assets need downloading.
+`software.mjs`: software projection for portraits and atlas generation. The fallback arena loads pre-rendered sheets.
 `app.mjs`: browser screens, input, store and battle UI.
 `meta-ui.mjs`, `meta.css`: progression, economy, collection detail, store, event and chest views.
 `systems.mjs`, `systems-ui.mjs`: v3 guardian, sanctuary, trial, expedition, pass, growth fund and offer rules and UI.
@@ -65,13 +115,21 @@ node tests/smoke.mjs
 node tests/meta-v2.mjs
 node tests/meta-v3.mjs
 node tests/motion-v4.mjs
+node tests/court-v5.mjs
+node tests/render-v6.mjs
+node tests/dawn-v7.mjs
+node tests/choreography-v8.mjs
+node tests/atelier-v9.mjs
+node tests/leads-v10.mjs
+node tests/duel-v11.mjs
+node tests/expression-v12.mjs
 ```
-Tests exercise 56 mesh models, skill unlocks, purchases, daily and seasonal claims, 320 simulated battles, and duplicate receipt handling. The motion suite checks geometry, sampled pose transforms for all 224 skills, finite effect drawing commands, portrait assets, talent nodes and selected raster frames. The interface was checked in a desktop browser at 360×720, 390×844, 440×824 and full width. The 390×844 check included manual targeting and combat through victory in auto mode. Visual check used Canvas fallback because the cloud browser had WebGL disabled. Native WebGL rendering, real device performance, accessibility, balancing, store SDK contracts, live operations and security require device/platform testing before a commercial release. Models are original stylized procedural assets; they are not bespoke sculpted production models.
+Run `node tests/roster-v13.mjs` for the curated lineup, filters, old saves, milestones, drops, enemy pools, training partners and exported clips. The full suite includes 320 simulated battles and checks animated character geometry, exported skins and all 80 skills. Browser tests cover the offline game and the training viewer. Real-device performance and commercial platform integrations still require separate testing.
 
 ## Local-first limitations
 Calendar events, seasons and timers are computed on the device; they require no scheduled cloud service. The browser backup and local receipt list are not tamper-proof. Real purchases require an authoritative platform/backend ledger and trusted time to avoid checkout errors, replay, clock manipulation and save rollback. AI arena opponents are not real participants; market values and grant rates are initial tuning values, not verified live retention metrics.
 
-## Version 5 — Spatial courtyard and signature fighters
+## Version 5 — Spatial courtyard and signature fighters (historical)
 
 - The arena uses a real world-space courtyard mesh with beveled individual paving
   stones, rail coping, six lanterns and a gilded circular inlay. The painted skyline
@@ -97,7 +155,7 @@ Calendar events, seasons and timers are computed on the device; they require no 
   The creatures remain procedural meshes with shared skeletal/motion components,
   not individually artist-sculpted and skin-weighted character assets.
 
-## Version 6 — Three.js performance pass
+## Version 6 — Three.js performance pass (historical measurements)
 
 - Actual WebGL2 hardware is the primary renderer. Every character is converted
   to a single indexed, rigidly bone-weighted Three.js SkinnedMesh at scene load;

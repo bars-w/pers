@@ -15,12 +15,12 @@ export function courtyard(stage,accent='#2fc7db'){
  let out=new T.Group();out.userData.scenery=true;out.userData.lanterns=[];let mesh=joint(out);mesh.userData.fine=true;
  const near=stage.ground(.5,1.10).z,far=stage.ground(.5,.32).z,mid=(near+far)/2;
  const outer=Math.max(Math.abs(stage.ground(.02,1.03).x),Math.abs(stage.ground(.02,.36).x))+.35;
- const a=parseInt(accent.replace('#',''),16), slate=mix(0x62546f,a,.065),edge=mix(0x40344e,a,.2),gold=0xb99c77;
+ const a=parseInt(accent.replace('#',''),16), slate=mix(0x876b84,a,.045),edge=mix(0x754054,a,.1),gold=0xffc674;
  const inner=outer-.63,step=1.48,rows=Math.ceil((near-far)/step),cols=Math.ceil(inner*2/step),tw=inner*2/cols,td=(near-far)/rows;
  slab(mesh,0,-.35,mid,outer*2+.72,.54,near-far+.56,0x312c4a,.13);
  for(let iz=0;iz<rows;iz++)for(let ix=0;ix<cols;ix++){
   let x=-inner+tw*(ix+.5),z=far+td*(iz+.5),v=rng(ix+iz*41);
-  slab(mesh,x,-.093,z,tw-.034,.16,td-.034,mix(slate,0xb69aa8,v*.36),.035);
+  slab(mesh,x,-.093,z,tw-.014,.16,td-.014,mix(slate,0xffdaba,v*.356),.016);
  }
  // Outer raised coping and luminous inlaid double circle.
  for(let k of [-1,1]){
@@ -41,9 +41,35 @@ export function courtyard(stage,accent='#2fc7db'){
    oval(mesh,0xe6b079,x,1.41,z,.09,.08,.09,0,10,5);
   }
  }
- let z=stage.ground(.5,.625).z,r=Math.min(inner*.61,(near-far)*.16);
- ring(mesh,0,z,r,.07,.009,gold);ring(mesh,0,z,r*.92,.025,.011,0xd1bbac);ring(mesh,0,z,r*.24,.045,.009,gold);
- for(let i=0;i<8;i++){let p=i*PI/4;let x=Math.cos(p)*r*.77,zz=z+Math.sin(p)*r*.77;ring(mesh,x,zz,r*.075,.035,.01,mix(gold,a,.3),12)}
+ // The paving and the blossom inlay share the same ground plane and projection.
+ const z=stage.ground(.5,.553).z,r=Math.min(inner*.71,(near-far)*.213);
+ const bronze=0x9f6137,ivory=0xffdb9c;
+ for(const [radius,thickness,hue,y] of [[1.03,.026,gold,.003],[1,.102,bronze,.001],[1,.058,gold,.005],
+   [.934,.014,ivory,.005],[.871,.01,gold,.005],[.214,.023,bronze,.002],[.20,.029,gold,.005],[.133,.01,ivory,.007]]){
+  ring(mesh,0,z,r*radius,r*thickness,y,hue,96);
+ }
+ const point=(angle,x,d,y)=>[r*(x*Math.cos(angle)+d*Math.sin(angle)),y,z+r*(d*Math.cos(angle)-x*Math.sin(angle))];
+ const chalk=(angle,points,radius,y,color)=>thread(mesh,color,r*radius,points.map(([x,d])=>point(angle,x,d,y)),6);
+ for(let i=0;i<8;i++){
+  const theta=i*PI/4;
+  for(let k of [-1,1]){
+   const petal=[[0,.21],[.119*k,.326],[.174*k,.528],[.129*k,.652],[.048*k,.709],[0,.776]];
+   chalk(theta,petal,.019,.016,bronze);
+   chalk(theta,petal,.011,.035,gold);
+   chalk(theta,[[0,.289],[k*.051,.415],[0,.59]],.009,.025,ivory);
+   chalk(theta+PI/8,[[0,.46],[k*.069,.589],[0,.672]],.012,.024,gold);
+  }
+  const [x,y,d]=point(theta+PI/8,0,.787,.011);
+  ring(mesh,x,d,r*.032,.038,y,ivory,12);
+ }
+ // Fallen petals follow the tile plane even when the camera lunges forward.
+ for(let i=0;i<116;i++){
+  const x=(rng(i+432)*2-1)*inner,zz=far+rng(i+39)*(near-far);
+  const a=rng(i+17)*PI*2,size=.018+.035*rng(i);
+  const pts=[[0,.004],[.52,.55],[1.14,.86],[1.71,.003]].map(([u,v])=>
+   [x+size*(u*Math.cos(a)-v*Math.sin(a)),.007,zz+size*(u*Math.sin(a)+v*Math.cos(a)),.012+size*(u===.52?.54:.04)]);
+  plume(mesh,i%3?0xffaecb:0xffe6d9,pts,.31,5,[0,1,0]);
+ }
  // A low rear platform separates court from the painted distant skyline.
  slab(mesh,0,-.035,far-.24,outer*2,.24,.55,edge,.075);
  slab(mesh,0,.12,far-.44,outer*2,.13,.19,gold,.025);

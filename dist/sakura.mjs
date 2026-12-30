@@ -9,23 +9,35 @@ export function home(s){
  const rank=M.league(s),trophy=s.trophies,mail=s.mail.some(x=>!x.claimed);
  const side=(i,title,target,flag=false)=>`<button class="quick" ${target==='mail'?'data-meta="progressTab" data-id="mail"':'data-nav="'+target+'"'}>${icon(i)}<b>${title}</b>${flag?'<i class="ruby"></i>':''}</button>`;
  const chest=(c,i)=>{
-  if(!c)return `<button class="cache-slot ${!s.daily.freeChest&&i===s.chests.length?'free':'ghost'}" data-nav="vault">${icon(i%2?2:3)}<b>${!s.daily.freeChest&&i===s.chests.length?'Подарок':'Пусто'}</b></button>`;
-  let ready=c.readyAt&&c.readyAt<=Date.now();
-  return `<button class="cache-slot" data-meta="chestDialog" data-id="${c.id}">${icon(['scout','veteran'].includes(c.type)?3:2)}<b>${ready?'Забрать':c.readyAt?'<span data-meta-countdown="'+c.readyAt+'">Таймер</span>':Math.round(M.CHESTS[c.type].duration/60)+' мин'}</b></button>`
+  if(!c){
+   const gift=!s.daily.freeChest&&i===s.chests.length;
+   return `<button class="coffer ${gift?'gift':'empty'}" data-nav="vault">
+    ${gift?icon(8):'<i class="crest bronze"></i>'}<b>${gift?'Подарок':'Пусто'}</b></button>`;
+  }
+  const time=c.readyAt?c.readyAt<=Date.now()?'Забрать':`<span data-meta-countdown="${c.readyAt}">Таймер</span>`
+   :Math.round(M.CHESTS[c.type].duration/60)+' мин';
+  return `<button class="coffer" data-meta="chestDialog" data-id="${c.id}" title="${M.CHESTS[c.type].name}">
+   <i class="crest ${c.type}"></i><b>${time}</b></button>`;
  };
- return `<div class="city"><div class="art-layer"></div><button class="meet-hero" data-act="detail" data-id="54" aria-label="Рассмотреть Кицунэ в 3D" title="Кицунэ · 3D"></button>
- <div class="petals" aria-hidden="true">${Array.from({length:20},(_,i)=>`<i style="left:${i*37%112-14}%;animation-delay:-${i*7.7}s;animation-duration:${8+i%6*1.6}s;--s:${.5+i%5*.23}"></i>`).join('')}</div>
- <img class="game-title" src="./art/brand.webp" alt="Beast Break">
- <div class="left-menu">${side(4,'События','events')+side(5,'Пропуск','pass',s.season.xp>=120&&s.season.free.length<Math.min(40,Math.floor(s.season.xp/120)))+side(10,'Фонд','fund',M.playerLevel(s)>=2&&!s.extra.fund.free.includes(2))+side(8,'Акции','offers')}</div>
- <div class="right-menu">${side(6,'Задания','quests',!s.daily.claimed||M.DAILY_QUESTS.some(q=>!s.daily.rewards.includes(q.id)&&(s.daily.counters[q.id]||0)>=q.target))+side(7,'Почта','mail',mail)+side(13,'Отряд','team')}</div>
- <div class="duel-bar">
- <button class="campaign" data-act="battle" data-mode="campaign"><span>Кампания</span><small>Глава ${s.stage}</small></button>
- <button class="duel" data-act="battle" data-mode="arena">${icon(11)}<span>В бой</span></button>
+ const questReady=!s.daily.claimed||M.DAILY_QUESTS.some(q=>!s.daily.rewards.includes(q.id)&&(s.daily.counters[q.id]||0)>=q.target);
+ const passReady=s.season.free.length<Math.min(40,Math.floor(s.season.xp/120));
+ return `<div class="city"><div class="art-layer"></div>
+ <button class="meet-hero" data-act="detail" data-id="0" aria-label="Рассмотреть Искру в 3D"></button>
+ <div class="petals" aria-hidden="true">${Array.from({length:15},(_,i)=>`<i style="left:${i*7.7%112-14}%;animation-delay:-${i*7.7}s;animation-duration:${8+i%6*1.6}s;--s:${.5+i%5*.23}"></i>`).join('')}</div>
+ <img class="game-title" src="./art/logo.webp" alt="Beast Break">
+ <button class="league-badge" data-meta="progressTab" data-id="road" aria-label="Трофейная дорога · ${rank.name} · ${fmt(trophy)}">
+  <i class="crest"></i>${fmt(trophy)}</button>
+ <div class="town-shortcuts">
+  ${side(4,'События','events')+side(6,'Задания','quests',questReady)+side(5,'Пропуск','pass',passReady)+side(7,'Почта','mail',mail)}
  </div>
- <div class="loot-bar">
- <button class="trophy" data-meta="progressTab" data-id="road">${icon(4)}<div><b>Трофейная дорога</b><strong>${fmt(trophy)}</strong><small>${rank.name} лига</small></div></button>
- <div class="caches">${Array.from({length:Math.min(4,M.chestCapacity(s))},(_,i)=>chest(s.chests[i],i)).join('')}</div>
- <button class="vault-link" data-nav="vault" aria-label="Хранилище сундуков">›</button></div></div>`;
+ <div class="town-actions">
+  <button class="chapter" data-act="battle" data-mode="campaign">Кампания · Глава ${s.stage}　›</button>
+  <button class="fight-now" data-act="battle" data-mode="arena" aria-label="В бой · Арена против ИИ">
+   ${icon(11)}<span>В бой</span>${icon(11)}</button>
+  <div class="chest-row">${Array.from({length:Math.min(4,M.chestCapacity(s))},(_,i)=>chest(s.chests[i],i)).join('')}
+   <button class="all-chests" data-nav="vault" aria-label="Все сундуки и резерв">›</button>
+  </div>
+ </div></div>`;
 }
 export function rosterCard(s,b,act='detail',attrs=''){
  let o=s.owned[b.id],n=s.cardBook[b.id]||0,total=o?M.cardNeed(o.level,b.rarity):M.CARD_UNLOCK[b.rarity];
@@ -35,23 +47,41 @@ export function rosterCard(s,b,act='detail',attrs=''){
  <span class="ribbon">${b.name}</span><span class="starrow">${o?'<span class="shine-stars">'+'★'.repeat(o.stars)+'</span>'+'☆'.repeat(5-o.stars):r.name}</span>
  ${M.canUpgrade(s,b.id)?'<span class="ready-dot" title="Можно улучшить">+</span>':''}</button>`
 }
-export function collection(s,filter,element,page,size){
- const all=ROSTER.filter(b=>(filter==='all'||filter==='owned'&&s.owned[b.id]||filter==='locked'&&!s.owned[b.id])&&(element==='all'||b.element===element));
- let pages=Math.max(1,Math.ceil(all.length/size));page=Math.max(0,Math.min(page,pages-1));
- return {page,html:`<div class="index-view" style="--rows:${size<=8?2:3}">
- <div class="index-title"><h1>Открыто <small>${Object.keys(s.owned).length}/56</small></h1><button class="btn small" data-nav="team">${icon(11)} Отряд</button></div>
- <div class="sorter">${[['all','Все'],['owned','Открытые'],['locked','Закрытые']].map(([key,title])=>`<button class="${key===filter?'on':''}" data-act="filter" data-filter="${key}">${title}</button>`).join('')}
+const classLabels={assault:'Штурмовики',tank:'Защитники',support:'Поддержка',control:'Контроль'};
+const crests={
+ assault:'M12 2l2.2 4.4-.7 9h3v2H13V21h-2v-3.6H7.5v-2h3l-.7-9z',
+ tank:'M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5zm0 3v14c3-2 5.5-5 5.5-8V7z',
+ support:'M12 21C10 19 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-8 11-10 13zM10.5 8v3H8v3h2.5v2.5h3V14H16v-3h-2.5V8z',
+ control:'M13 1L4 14h6l-1 9L20 9h-7z'
+};
+const crest=role=>`<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="${crests[role]}"/></svg>`;
+export function collection(s,filter='all',element='all',role='all'){
+ const matches=b=>(filter==='all'||filter==='owned'&&s.owned[b.id]||filter==='locked'&&!s.owned[b.id])&&(element==='all'||b.element===element);
+ const groups=Object.keys(ROLES).filter(k=>role==='all'||role===k).map(k=>{
+  const list=ROSTER.filter(b=>b.role===k&&matches(b));
+  if(!list.length)return '';
+  return `<div class="role-group" data-kind="${k}"><h2>${crest(k)}${classLabels[k]}</h2>
+   <div class="roster-grid">${list.map(b=>rosterCard(s,b)).join('')}</div></div>`;
+ }).join('');
+ const categories=[['all','Все роли'],['assault','Атака'],['tank','Защита'],['support','Помощь'],['control','Контроль']];
+ return `<div class="index-view">
+ <div class="index-title"><h1>Открыто <small>${Object.keys(s.owned).length}/${ROSTER.length}</small></h1><button class="party-link" data-nav="team" aria-label="Открыть отряд">
+  ${s.team.map(face).join('')}<b>Отряд ›</b></button></div>
+ <div class="sorter">${[['all','Все'],['owned','Открытые'],['locked','Закрытые']].map(([key,title])=>`<button class="${key===filter?'on':''}" data-act="filter" data-filter="${key}" aria-pressed="${key===filter}">${title}</button>`).join('')}
  <select id="elementFilter" aria-label="Стихия"><option value="all">Стихии</option>${ELEMENTS.map(e=>`<option value="${e.id}" ${element===e.id?'selected':''}>${e.icon} ${e.name}</option>`).join('')}</select></div>
- <div class="roster-grid">${all.slice(page*size,(page+1)*size).map(b=>rosterCard(s,b)).join('')||'<p>Зверьков с такой стихией нет.</p>'}</div>
- <div class="leaf"><button class="btn small line" data-act="page" data-delta="-1" ${page===0?'disabled':''}>Назад</button><b>${page+1} / ${pages}</b><button class="btn small line" data-act="page" data-delta="1" ${page===pages-1?'disabled':''}>Далее</button></div>
- <div class="subnav"><button data-nav="keeper">Хранители</button><button data-nav="forge">Сигилы</button><button data-nav="choice">Контракты</button></div></div>`}
+ <div class="role-filter" role="group" aria-label="Роль героя">${categories.map(([key,label])=>`<button data-act="roleFilter" data-kind="${key}" aria-pressed="${role===key}">${key==='all'?'':crest(key)}${label}</button>`).join('')}</div>
+ <div class="hero-scroll" tabindex="0" aria-label="Список героев">${groups||'<div class="empty-heroes"><p>Нет героев с такими фильтрами</p><button class="btn primary" data-act="clearFilters">Сбросить фильтры</button></div>'}</div>
+ <div class="subnav"><button data-nav="keeper">Хранители</button><button data-nav="forge">Сигилы</button><button data-nav="choice">Контракты</button></div></div>`;
 }
 export function previewBar(b,s){
  return `<div class="show-moves">${b.skills.map((skill,i)=>`<button data-act="preview" title="${skill.name}" aria-label="Показать навык — ${skill.name}" data-skill="${i}">${skillMark(b,i)}<small>${s.owned[b.id]?.level>=skill.unlock?'Ур. '+s.owned[b.id].ranks[i]:'с ур. '+skill.unlock}</small></button>`).join('')}</div><span class="try-move">Нажми на навык для просмотра</span>`
 }
 export function controls(s,u,selected,busy,gauge){
  const own=u.side===0,dead=!own||busy;
- const item=(i,title,sub,locked)=>`<button class="command ${selected===i?'picked':''}" data-act="battleSkill" data-skill="${i}" ${locked?'disabled':''} aria-label="${title} · ${sub}" title="${title} · ${sub}">${skillMark(u.b,i)}<span>${sub}</span><b>${title}</b></button>`;
+ const shortLabel=i=>i==='guard'?'Защита':i==='burst'?'Разлом':i===0?'Атака':({
+  stun:'Стан',damage:'Выпад',aoe:'По всем',drain:'Отток',heal:'Лечение',shield:'Барьер',teamheal:'Помощь'
+ }[u.b.skills[i].type]||'Навык');
+ const item=(i,title,sub,locked)=>`<button class="command ${selected===i?'picked':''}" data-act="battleSkill" data-skill="${i}" ${locked?'disabled':''} aria-label="${title} · ${sub}" title="${title} · ${sub}">${skillMark(u.b,i)}<span>${sub}</span><b>${title}</b><small aria-hidden="true">${shortLabel(i)}</small></button>`;
  return `<div class="moves"><div class="turn-avatar" style="--tone:${u.b.e.color}">${face(u.b.id)}<strong>${u.b.name}</strong><small>${u.energy} ⚡</small></div>
  ${u.b.skills.map((q,i)=>item(i,q.name,q.unlock>u.level?'Ур. '+q.unlock:q.cost+' ⚡',dead||q.unlock>u.level||q.cost>u.energy)).join('')}
  ${item('guard','Щит','Щит',dead)}${item('burst','Разлом',gauge+'%',dead||gauge<100)}</div>`;

@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="ru"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#131b2b"><title>BEAST//BREAK — Арена зверей</title>
+<link rel="icon" href="./art/faces/0.webp"><meta name="theme-color" content="#131b2b"><title>BEAST//BREAK — Арена зверей</title>
 <meta name="description" content="Тактические сражения 4 на 4. Собери коллекцию зверей, развивай навыки и покоряй арены.">
-<link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./meta.css"><link rel="stylesheet" href="./game-v3.css"><link rel="stylesheet" href="./sakura.css"><link rel="preload" href="./art/moon.webp" as="image"></head>
+<link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./meta.css"><link rel="stylesheet" href="./game-v3.css"><link rel="stylesheet" href="./sakura.css"><link rel="stylesheet" href="./dawn.css"><link rel="stylesheet" href="./imperial.css"><link rel="preload" href="./art/dawn.webp" as="image"></head>
 <body>
 <div id="app">
 <header class="topbar">
-<button class="pilot" id="profileBtn" title="Профиль"><img src="./art/faces/0.webp" alt=""><div><b>re hk</b><small id="profileLevel">Ур. 1</small></div></button>
+<button class="pilot" id="profileBtn" title="Профиль"><img src="./art/faces/0.webp" alt=""><small id="profileLevel">Ур. 1</small></button>
 <button data-nav="home" class="back-city" aria-label="Вернуться в город">‹</button>
 <div class="top-center"></div>
 <div class="funds"><button data-nav="shop" title="Золото"><i class="paint"></i><b id="gold">—</b><span>+</span></button>
@@ -15,10 +15,11 @@
 <button data-meta="wallet" title="Все ресурсы" class="essence-fund"><i class="paint extra" style="background-position:0 66.667%"></i><b id="essence">—</b></button></div>
 <button id="settingsBtn" aria-label="Настройки">⚙</button></header>
 <nav class="rail" aria-label="Разделы">
-<button class="nav active" data-nav="home"><i class="paint" style="background-position:0 100%"></i><b>Город</b></button>
-<button class="nav" data-nav="collection"><i class="paint" style="background-position:33.33% 100%"></i><b>Коллекция</b></button>
-<button class="nav" data-nav="sanctuary"><i class="paint" style="background-position:66.66% 100%"></i><b>Святилище</b></button>
-<button class="nav" data-nav="shop"><i class="paint" style="background-position:100% 100%"></i><b>Магазин</b></button>
+<button class="nav" data-nav="shop"><i class="crest" aria-hidden="true"></i><b>Магазин</b></button>
+<button class="nav" data-nav="collection"><i class="crest" aria-hidden="true"></i><b>Коллекция</b></button>
+<button class="nav" data-nav="home"><i class="crest" aria-hidden="true"></i><b>Город</b></button>
+<button class="nav" data-nav="team"><i class="crest" aria-hidden="true"></i><b>Отряд</b></button>
+<button class="nav" data-nav="sanctuary"><i class="crest" aria-hidden="true"></i><b>Святилище</b></button>
 </nav>
 <main id="main">
  <div id="home" class="screen active"></div><div id="collection" class="screen"></div><div id="team" class="screen"></div><div id="pass" class="screen"></div><div id="quests" class="screen"></div><div id="shop" class="screen"></div><div id="progress" class="screen"></div><div id="events" class="screen"></div><div id="vault" class="screen"></div><div id="forge" class="screen"></div>

@@ -1,0 +1,5 @@
+# Historical renders and model exports live outside the current release.
+/design/build-v[7-9]/
+/design/build-v1[0-3]/
+*.blend[0-9]
+__pycache__/

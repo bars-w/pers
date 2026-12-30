@@ -16,6 +16,7 @@ const line=new T.ShaderMaterial({side:T.BackSide,vertexShader:`void main(){vec4 
 export function bake(root){
  root.traverse(j=>{let b=j.batch;if(!b)return;delete j.batch;
  const g=new T.BufferGeometry(); for(let [key,arr] of [['position',b.v],['color',b.c]])g.setAttribute(key,new T.Float32BufferAttribute(arr,3));
+ if(b.uv)g.setAttribute("uv",new T.Float32BufferAttribute(b.uv,2));
  g.setIndex(b.i);g.computeVertexNormals();g.computeBoundingSphere();let m=new T.Mesh(g,ink);m.name='cel';j.add(m);
  if(!j.userData.fine){let outline=new T.Mesh(g,line);outline.name='outline';outline.renderOrder=1;j.add(outline)}
  });return root;
@@ -36,11 +37,30 @@ function sample(rows,steps,positive=[]){
  }result.push(rows[last]);return result
 }
 function rgb(c){if(typeof c==='string')c=parseInt(c.slice(1),16);return [(c>>16)/255,(c>>8&255)/255,(c&255)/255]}
+// UV.x below zero marks an untextured surface. -2 means polished
+// metal, -1 means matte. The tag is assigned before baking occlusion.
+const fittings=new Set([0xf5ab39,0xffdc76,0x9d4a19,0xf6b137,0xffeb8a,0xe3932b,0xb77236,0xffebaa]);
 function surf(j,c,n,k,fn,wrap=true){
  let b=j.batch??={v:[],c:[],i:[]},start=b.v.length/3,clr=typeof c==='function'?null:rgb(c);
- for(let y=0;y<k;y++)for(let x=0;x<n;x++){
-  let p=fn(x/(wrap?n:n-1),y/(k-1),x,y);b.v.push(p[0],p[1],p[2]);b.c.push(...(clr||rgb(c(y/(k-1),x/n))));
-  if(y&&(wrap||x<n-1)){let a=start+(y-1)*n+x,d=a+n,e=x+1===n?a-n+1:a+1;b.i.push(a,e,d,d,e,e+n);}
+ const tex=c.tile,paint=tex!==undefined;
+ const metal=c.metal||fittings.has(c);
+ if((paint||metal||c.iris)&&!b.uv)b.uv=Array(start*2).fill(-1);
+ const stride=n+(paint&&wrap?1:0);
+ for(let y=0;y<k;y++)for(let x=0;x<stride;x++){
+  const i=x===n?0:x,v=y/(k-1);
+  let p=fn(i/(wrap?n:n-1),v,i,y);b.v.push(p[0],p[1],p[2]);
+  const shade=clr||rgb(c(v,i/n));
+  // Retain a little headroom for highlights in the woven material.
+  const brightness=tex===0?1.147:tex===1?1.093:tex===2?1.039:1;
+  for(let q=0;q<3;q++)b.c.push(Math.min(1,shade[q]*brightness));
+  if(b.uv){
+   if(paint)b.uv.push((tex%2+.012+.976*x/(stride-1))*.5,((tex>>1)+.012+.976*v)*.5);
+   else b.uv.push(c.iris?-3:metal?-2:-1,-1);
+  }
+  if(y&&(wrap&&!paint||x<stride-1)){
+   const a=start+(y-1)*stride+x,d=a+stride,e=x+1===stride?a-stride+1:a+1;
+   b.i.push(a,e,d,d,e,e+stride);
+  }
  }
 }
 // Cross sections are [height, half width, depth, center z, center x, border tilt].

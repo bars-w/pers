@@ -1,6 +1,6 @@
 /* Independent long-term progression systems; all state is serialized with the local profile. */
 import * as M from './meta.mjs';
-import {ROSTER,getBeast} from './data.mjs';
+import {ROSTER,getBeast,knownBeastId} from './data.mjs';
 export const KEEPERS=[
  {id:'ember',name:'Аурикс',title:'Хранитель пламени',icon:'☀',color:'#f59c4c',beast:0,unlock:0,stats:['atk','crit','energy'],skill:'Вспышка',desc:'В начале 3-го раунда отряд получает энергию.'},
  {id:'tide',name:'Мира',title:'Хранительница прилива',icon:'◈',color:'#55cde8',beast:2,unlock:30,stats:['hp','regen','energy'],skill:'Прилив жизни',desc:'В начале 3-го раунда восстанавливает здоровье отряда.'},
@@ -31,7 +31,7 @@ export function normalizeExtended(s,now=Date.now()){
  for(let g of KEEPERS){let q={...keepDefault(),...k[g.id]};q.level=Math.max(1,integer(q.level,61));q.fragments=integer(q.fragments);q.skills=Array.from({length:3},(_,i)=>integer(q.skills?.[i],20));if(q.skills.reduce((a,b)=>a+b,0)>q.level-1)q.skills=[0,0,0];q.resets=integer(q.resets);q.unlocked=!!q.unlocked||g.id==='ember';x.keepers[g.id]=q;}
  if(!x.keepers[x.activeKeeper]?.unlocked)x.activeKeeper='ember';
  x.sanctuary.level=Math.max(1,integer(x.sanctuary.level,20));x.sanctuary.xp=integer(x.sanctuary.xp);for(let b of BUILDINGS)x.sanctuary.buildings[b.id]=integer(x.sanctuary.buildings[b.id],8);
- x.expeditions=(Array.isArray(x.expeditions)?x.expeditions:[]).filter(e=>e&&EXPEDITIONS.some(q=>q.id===e.route)&&s.owned[e.beast]&&Number.isFinite(e.end)).slice(0,3);
+ x.expeditions=(Array.isArray(x.expeditions)?x.expeditions:[]).filter(e=>e&&EXPEDITIONS.some(q=>q.id===e.route)&&(s.owned[e.beast]||knownBeastId(e.beast)&&!getBeast(e.beast))&&Number.isFinite(e.end)).slice(0,3);
  x.choice=Array.isArray(x.choice)?x.choice.filter(n=>[1,2,3].includes(n)):[];for(let key of ['free','paid']){if(!Array.isArray(x.eventPass[key]))x.eventPass[key]=[];if(!Array.isArray(x.fund[key]))x.fund[key]=[];}if(!Array.isArray(x.trial.claimed))x.trial.claimed=[];if(!Array.isArray(x.offers.claimed))x.offers.claimed=[];
  s.extra=x;for(let k of ['insight','marks'])s[k]=integer(s[k]);return x;
 }

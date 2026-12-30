@@ -3,7 +3,7 @@ import {ROSTER, getBeast, QUESTS} from '../dist/data.mjs';
 import {defaults,upgrade,upgradeSkill,levelCost,chest,daily,quest,purchasePremium,claimPass,settle,PlatformAdapter} from '../dist/meta.mjs';
 import {createBattle,current,decide,action,advance,eligible} from '../dist/battle.mjs';
 import {makeCreature,animateCreature} from '../dist/creatures.mjs';
-assert.equal(ROSTER.length,56);
+assert.equal(ROSTER.length,20);
 for (const b of ROSTER){assert.equal(b.skills.length,4);let root=makeCreature(b);animateCreature(root,1);root.updateMatrixWorld(true);root.traverse(m=>assert.ok(m.matrixWorld.elements.every(Number.isFinite), b.name));}
 let s=defaults();
 assert.equal(s.team.length,4);let initial=s.gold;

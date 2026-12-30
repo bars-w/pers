@@ -68,7 +68,7 @@ const rows=[
 ['Инферно','boar','ember','tank',3,'Вулканический клык','Лавовый покров','Последнее извержение']
 ];
 const speciesColors={fox:'#ec934e',bear:'#8d624d',rabbit:'#e3c9b9',cat:'#677caa',bird:'#b9c9b3',deer:'#aa7355',wolf:'#899bb9',turtle:'#67b485',dog:'#c2a277',frog:'#69b98f',raccoon:'#737a8a',mouse:'#c4b8cb',squirrel:'#ca8755',bat:'#917fae',dragon:'#a3a8b8',axolotl:'#f6a8b8',hedgehog:'#907c73',owl:'#ba9a77',lynx:'#b89b70',panther:'#56466e',lion:'#d2a35e',penguin:'#546b94',bee:'#dec16b',redpanda:'#d68560',boar:'#aa7a69',goat:'#b8b2ac',rhino:'#8c99ac',hamster:'#dbad78',griffin:'#d5b078',octopus:'#d985ac',raven:'#565975',tiger:'#e3a65b',unicorn:'#e6d8fa',seal:'#9eb7d0',gorilla:'#676c80',fennec:'#e5ca9e',phoenix:'#ef8758',moth:'#bd9acb'};
-export const ROSTER=rows.map((r,id)=>{
+const catalog=rows.map((r,id)=>{
  const [name,species,element,role,rarity,basic,active,ultimate]=r,e=ELEMENTS.find(e=>e.id===element);
  const type={assault:'damage',tank:'shield',support:'heal',control:'stun'}[role];
  const variant=id%3;
@@ -91,7 +91,13 @@ export const ROSTER=rows.map((r,id)=>{
  {name:ultimate,cost:72,unlock:6,type:role==='support'?'teamheal':'aoe',power:role==='support'?2.4:2.05,desc:'Ультимативная способность стихии. Воздействует на весь отряд.'}
  ]};
 });
-export const getBeast=id=>ROSTER.find(x=>x.id===Number(id));
+// IDs are persistent save and art keys. Never use a roster position as an ID.
+export const LAUNCH_IDS=Object.freeze([0, 1, 2, 3, 4, 5, 6, 7, 14, 17, 20, 22, 28, 33, 36, 40, 45, 51, 54, 55]);
+export const ROSTER=Object.freeze(LAUNCH_IDS.map(id=>catalog[id]));
+const byId=new Map(ROSTER.map(b=>[b.id,b]));
+export const knownBeastId=id=>(typeof id==='number'||typeof id==='string')&&Object.hasOwn(catalog,id)&&id!=='length';
+export const getBeast=id=>knownBeastId(id)?byId.get(Number(id)):undefined;
+export const savedRole=id=>knownBeastId(id)?catalog[id].role:undefined;
 export const ARENAS=[
  ['Двор сакуры','Святилище луны','Ветер', '#2fc7db'],['Сад отражений','Стеклянная роща','Земля','#6bf0aa'],['Пепельный храм','Красная цитадель','Огонь','#ff6b46'],['Полярный купол','Ледяные руины','Вода','#80b9ff'],['Солнечный пик','Золотые воротá','Свет','#ffc877'],['Лунная бездна','Тёмный разлом','Тень','#af83ff']
 ];

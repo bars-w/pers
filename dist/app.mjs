@@ -1,13 +1,14 @@
+import {periodFor} from './cast.mjs';
 import * as S from './sakura.mjs';
 import * as X from './systems.mjs';
 import * as V from './systems-ui.mjs';
 import * as M from './meta.mjs';
 import * as UI from './meta-ui.mjs';
-import {ROSTER,ELEMENTS,RARITIES,ROLES,ARENAS,QUESTS,getBeast} from './data.mjs';
+import {ROSTER,ELEMENTS,RARITIES,ROLES,ARENAS,QUESTS,getBeast,knownBeastId} from './data.mjs';
 import {load,save,defaults,dateKey,playerLevel,power,levelCost,skillCost,pay,reward,track,upgrade,upgradeSkill,grantBeast,chest,daily,quest,seasonReward,claimPass,settle,purchasePremium,ascend,WEEKLY,weeklyState,claimWeekly,ACHIEVEMENTS,claimAchievement,offers,buyOffer,league,PlatformAdapter} from './meta.mjs';
 import {Stage,portrait,cachedPortrait} from './arena.mjs';
 import {createBattle,current,getUnit,validSkills,eligible,decide,action,advance} from './battle.mjs';
-let fast=false,s=load(),screen='home',stage=null,stageHost=null,battle=null,selected=null,busy=false,auto=false,sequence=0,renderPage=0,filter='all',element='all',passPage=0,modalType='',battleDone=false;
+let fast=false,s=load(),screen='home',stage=null,stageHost=null,battle=null,selected=null,busy=false,auto=false,sequence=0,roleFilter='all',filter='all',element='all',passPage=0,modalType='',battleDone=false;
 let detailStage=null,progressTab='road',progressPage=0,eventPage=0,forgePage=0,shopTab='featured',questsTab='daily',detailTab='level',detailId=null;
 let keeperSelected=s.extra.activeKeeper,sanctuaryTab='base',eventPassPage=0,fundPage=0,choicePage=0;
 let bridge=new PlatformAdapter(window.BeastBreakPlatform||null);
@@ -34,20 +35,87 @@ function sound(type='tap'){
 }
 const card=(b,a,x)=>S.rosterCard(s,b,a,x);
 function setStage(host,mode,data,accent){if(!host)return;try{if(!stage||stageHost!==host){if(stage)stage.dispose();stage=new Stage(host,{quality:s.settings.quality,monitor:!!s.settings.monitor});stageHost=host;}stage.pause=false;if(mode==='single')stage.showSingle(data);else stage.showBattle(data,accent);}catch(e){console.error('3D stage',e);stage?.dispose();stage=null;stageHost=null;host.classList.add('no-webgl');host.innerHTML='<div class="home-screen-error">WebGL недоступен. Используйте браузер с аппаратным ускорением.</div>';}}
-function openScreen(name,force=false){if(screen==='battle'&&!force){modal('Покинуть бой?','<p>Текущий бой будет завершён поражением. Прогресс сохранится.</p><div class="stack"><button class="btn warn full" data-act="retreat" data-navto="'+name+'">Покинуть арену</button><button class="btn full" data-act="close">Продолжить бой</button></div>',true);return;}if(stage){stage.dispose();stage=null;stageHost=null;}screen=name;$('#app').dataset.page=name;document.getElementById(name).scrollTop=0;$$('.screen').forEach(e=>e.classList.toggle('active',e.id===name));$$('.nav[data-nav]').forEach(e=>e.classList.toggle('active',(e.dataset.nav===name||e.dataset.nav==='progress'&&['pass','quests'].includes(name)||e.dataset.nav==='collection'&&['team','keeper','forge','choice'].includes(name)||e.dataset.nav==='shop'&&['fund','offers'].includes(name)||e.dataset.nav==='events'&&['trial','eventpass'].includes(name))));if(name==='home')renderHome();if(name==='collection')renderCollection();if(name==='team')renderTeam();if(name==='pass')renderPass();if(name==='quests')renderQuests();if(name==='shop')renderShop();if(name==='progress')renderProgress();if(name==='events')renderEvents();if(name==='vault')renderVault();if(name==='forge')renderForge();renderV3(name);document.getElementById('app').classList.toggle('in-battle',name==='battle');wallet();hydrate();}
+function openScreen(name,force=false){if(screen==='battle'&&!force){modal('Покинуть бой?','<p>Текущий бой будет завершён поражением. Прогресс сохранится.</p><div class="stack"><button class="btn warn full" data-act="retreat" data-navto="'+name+'">Покинуть арену</button><button class="btn full" data-act="close">Продолжить бой</button></div>',true);return;}if(stage){stage.dispose();stage=null;stageHost=null;}screen=name;$('#app').dataset.page=name;document.getElementById(name).scrollTop=0;$$('.screen').forEach(e=>e.classList.toggle('active',e.id===name));
+ const tab=({keeper:'collection',forge:'collection',choice:'collection',fund:'shop',offers:'shop',
+   pass:'home',progress:'home',quests:'home',vault:'home',events:'home',trial:'home',eventpass:'home'})[name]||name;
+ for(const button of $$('.rail .nav')){
+  const current=button.dataset.nav===tab;
+  button.classList.toggle('active',current);
+  if(current)button.setAttribute('aria-current','page');
+  else button.removeAttribute('aria-current');
+ }
+ if(name==='home')renderHome();if(name==='collection')renderCollection();if(name==='team')renderTeam();if(name==='pass')renderPass();if(name==='quests')renderQuests();if(name==='shop')renderShop();if(name==='progress')renderProgress();if(name==='events')renderEvents();if(name==='vault')renderVault();if(name==='forge')renderForge();renderV3(name);document.getElementById('app').classList.toggle('in-battle',name==='battle');wallet();hydrate();}
 function renderHome(){M.syncCalendar(s);$('#home').innerHTML=S.home(s);}
 function renderV3(name){let host=document.getElementById(name),markup='';switch(name){case 'keeper':markup=V.keeperView(s,keeperSelected);break;case 'sanctuary':markup=V.sanctuaryView(s,sanctuaryTab);break;case 'trial':markup=V.trialView(s);break;case 'eventpass':markup=V.eventPassView(s,eventPassPage,bridge);break;case 'fund':markup=V.fundView(s,fundPage);break;case 'offers':markup=V.offerView(s);break;case 'choice':markup=V.choiceInventory(s);break;}if(host&&markup){host.innerHTML=markup;hydrate(host);}}
-function renderCollection(){
- let pageSize=innerHeight<540&&innerWidth>innerHeight?6:innerWidth>760?(innerHeight<680?6:12):(innerHeight<765?8:12);
- let view=S.collection(s,filter,element,renderPage,pageSize);renderPage=view.page;
- $('#collection').innerHTML=view.html;$('#collection').dataset.size=pageSize;
+function renderCollection(reset=false){
+ const host=$('#collection');
+ const y=reset?0:host.querySelector('.hero-scroll')?.scrollTop||0;
+ const active=host.contains(document.activeElement)?document.activeElement:null;
+ const focus=active?.id?'#'+active.id:active?.dataset.kind?'[data-act="roleFilter"][data-kind="'+active.dataset.kind+'"]':
+  active?.dataset.filter?'[data-filter="'+active.dataset.filter+'"]':null;
+ host.innerHTML=S.collection(s,filter,element,roleFilter);
+ host.querySelector('.hero-scroll').scrollTop=y;
+ if(focus)host.querySelector(focus)?.focus({preventScroll:true});
 }
-let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(screen==='collection')renderCollection()},120)});
-function renderTeam(){let total=teamPower(),roles=[...new Set(s.team.map(id=>getBeast(id).role))];$('#team').innerHTML=title('Состав','Боевой отряд','Выбери четырёх зверьков для сражений 4 × 4','<span class="big-num">'+fmt(total)+'<small> СИЛА</small></span>')+'<div class="team-grid">'+s.team.map((id,i)=>'<div class="team-slot"><span class="slot-index">'+(i+1)+'</span>'+card(getBeast(id),'detail')+'<button class="btn full small" style="margin-top:8px" data-act="swap" data-slot="'+i+'">Заменить</button></div>').join('')+'</div><div class="team-bottom"><div class="panel"><div class="summary-label">Баланс состава</div><div class="row between"><h3>'+roles.length+'/4 ролей</h3><span class="pill">Тактика</span></div><p class="muted" style="margin-top:10px;font-size:12px">Защитник принимает урон, поддержка лечит, контроль нарушает темп соперника, штурмовик наносит высокий урон.</p></div><div class="panel"><div class="summary-label">Стихии отряда</div><div class="row" style="margin:10px 0">'+s.team.map(id=>iconRow(getBeast(id))).join('')+'</div><span class="muted" style="font-size:12px">Атакуй слабость противника, чтобы быстрее зарядить Дикий разлом.</span></div></div><button class="btn primary full" style="margin-top:16px" data-act="battle" data-mode="campaign">⚔ В бой</button>';hydrate($('#team'));}
+function renderTeam(){
+ const party=s.team.map(getBeast);
+ const roles=new Set(party.map(b=>b.role));
+ const figures=party.map(b=>`
+  <button data-act="detail" data-id="${b.id}" aria-label="Рассмотреть: ${b.name}">
+   <i class="fighter-pose large-strip" style="--pace:${periodFor(b.id)}s;background-image:url(./art/rigframes/${b.id}-idle.webp)"></i>
+  </button>`).join('');
+ const slots=party.map((b,i)=>`<div class="party-slot">
+   ${card(b,'detail')}
+   <span>${ROLES[b.role]}</span>
+   <button class="replace" data-act="swap" data-slot="${i}" aria-label="Заменить: ${b.name}">Заменить</button>
+  </div>`).join('');
+ $('#team').innerHTML=`<section class="party">
+  <div class="parade"><h1 class="banner-title">Отряд</h1>${figures}</div>
+  <div class="party-grid">${slots}</div>
+  <div class="party-stats">${S.icon(11)}<span>Сила отряда <strong>${fmt(teamPower())}</strong></span></div>
+  <button class="fight-now" data-act="battle" data-mode="arena" aria-label="В бой · Арена против ИИ">${S.icon(11)}<span>В бой</span>${S.icon(11)}</button>
+  <button class="chapter" data-act="battle" data-mode="campaign">Кампания · Глава ${s.stage}　›</button>
+  <details><summary>Тактика · Роли ${roles.size}/4</summary>
+   <p>Защитник принимает урон, поддержка лечит, контроль мешает сопернику, а штурмовик наносит высокий урон.</p>
+   <div class="row">${party.map(iconRow).join('')}</div>
+   <p>Атакуй слабость противника, чтобы быстрее зарядить Дикий разлом.</p>
+  </details>
+ </section>`;
+}
 function modal(head,body,narrow=false){if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='<div class="modal-shade" data-act="shade"><section class="modal '+(narrow?'narrow':'')+'" role="dialog" aria-modal="true" aria-label="'+head+'"><button class="close" data-act="close" aria-label="Закрыть">×</button><h2>'+head+'</h2>'+body+'</section></div>';hydrate($('#modalRoot'));}
 function closeModal(){if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='';modalType='';}
-function showDetail(id,tab=null){const b=getBeast(id);if(!b)return;if(detailId!==id){detailTab='level';detailId=id;}if(tab)detailTab=tab;modalType='detail';modal(b.name,UI.beastDetail(s,b,detailTab));
- try{let host=$('#detailCanvas');if(host){if(detailTab==='talents')host.closest('.modal').classList.add('chart-open');host.closest('.modal').classList.add('examine');host.closest('.mx-detail-hero').insertAdjacentHTML('beforeend',S.previewBar(b,s));host.replaceChildren();detailStage=new Stage(host,{quality:s.settings.quality,monitor:!!s.settings.monitor});detailStage.showSingle(b);}}catch(err){console.error(err);detailStage?.dispose();detailStage=null;if($('#detailCanvas')){$('#detailCanvas').innerHTML=image(b);hydrate($('#detailCanvas'));}}
+function showDetail(id,tab=null){const greeting=modalType!=='detail'||detailId!==id;const b=getBeast(id);if(!b)return;if(detailId!==id){detailTab='level';detailId=id;}if(tab)detailTab=tab;modalType='detail';modal(b.name,UI.beastDetail(s,b,detailTab));
+ try{let host=$('#detailCanvas');if(host){if(detailTab==='talents')host.closest('.modal').classList.add('chart-open');host.closest('.modal').classList.add('examine');host.closest('.modal').dataset.view=detailTab;host.closest('.mx-detail-hero').insertAdjacentHTML('beforeend',S.previewBar(b,s));host.replaceChildren();detailStage=new Stage(host,{quality:s.settings.quality,monitor:!!s.settings.monitor});detailStage.showSingle(b,greeting);
+ host.closest('.mx-detail-hero').insertAdjacentHTML('beforeend',
+  '<button class="inspect-model" data-act="inspectModel" aria-label="Рассмотреть 3D-модель и приёмы">3D <span aria-hidden="true">⤢</span></button>');
+ }}catch(err){console.error(err);detailStage?.dispose();detailStage=null;if($('#detailCanvas')){$('#detailCanvas').innerHTML=image(b);hydrate($('#detailCanvas'));}}
+}
+// Keep the roster state and selected detail tab intact while the training room is open.
+function inspectModel(){
+ if(!detailStage||!getBeast(detailId))return;
+ const dialog=document.createElement('dialog');
+ dialog.className='training-room';
+ dialog.setAttribute('aria-label','Просмотр героев и приёмов');
+ const frame=document.createElement('iframe');
+ frame.title='Тренировочная арена';frame.src='./showroom.html#'+detailId;
+ const back=document.createElement('button');
+ back.className='training-back';back.textContent='‹  К герою';
+ back.onclick=()=>dialog.close();
+ dialog.append(back,frame);
+ document.body.append(dialog);
+ const id=detailId,tab=detailTab;
+ dialog.onclose=()=>{
+  dialog.remove();
+  if(modalType==='detail'&&detailId===id){
+   showDetail(id,tab);
+   $('.inspect-model')?.focus({preventScroll:true});
+  }
+ };
+ frame.onload=()=>frame.contentDocument?.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.preventDefault();dialog.close()}
+ });
+ dialog.showModal();
+ detailStage.dispose();detailStage=null;
 }
 function canPay(c){return Object.entries(c).every(([k,v])=>s[k]>=v);}
 function swapModal(slot,preferred=null){modalType='swap';const list=ROSTER.filter(b=>s.owned[b.id]&&!s.team.includes(b.id)&&!s.extra.expeditions.some(e=>e.beast===b.id));if(preferred!=null){modal('Выбери позицию','<p>Кого заменить зверьком '+getBeast(preferred).name+'?</p><div class="collection-grid">'+s.team.map((id,i)=>card(getBeast(id),'equipSlot','data-slot="'+i+'" data-new="'+preferred+'"')).join('')+'</div>');return;}modal('Замена · позиция '+(slot+1),'<p>Выбери зверька из своей коллекции.</p><div class="collection-grid">'+list.map(b=>card(b,'chooseSwap','data-slot="'+slot+'"')).join('')+'</div>'+(list.length?'':'<p>Все доступные зверьки уже в отряде.</p>'));}
@@ -59,7 +127,7 @@ function renderVault(){$('#vault').innerHTML=UI.vaultView(s);}
 function renderForge(){$('#forge').innerHTML=UI.forgeView(s,forgePage);hydrate($('#forge'));}
 function renderShop(){$('#shop').innerHTML='<div class="v3-store-nav"><button data-nav="offers" class="v3-special">Акции</button><button data-nav="fund">Фонд</button><button data-nav="choice">Контракты'+(s.extra.choice.length?' ('+s.extra.choice.length+')':'')+'</button><button data-meta="wallet">Кошелёк</button></div>'+UI.marketView(s,shopTab,bridge);hydrate($('#shop'));}
 function chestModal(res){sound('reward');modalType='chest';modal('Капсула открыта!','<div class="chest-reveal" style="--rarity-glow:'+bInfo(res.b).color+'"><div class="eyebrow" style="color:'+bInfo(res.b).color+'">'+bInfo(res.b).name+'</div>'+image(res.b)+'<h3>'+res.b.name+'</h3><p>'+(res.fresh?'Новый зверёк в коллекции!':'Дубликат: карточки, +10 осколков и +3 эссенции')+'</p><div style="display:flex;justify-content:center">'+rewardHTML(res.r)+'</div></div><button class="btn primary full" data-act="close">Забрать</button>',true);}
-function settings(){let quality=s.settings.quality||'auto';modal('Настройки','<div class="stack"><div class="panel graphics-settings"><h3>Графика</h3><div class="quality-picks">'+[['auto','Авто'],['low','Экономия'],['balanced','Баланс'],['high','Высокое']].map(([key,name])=>'<button class="btn small '+(quality===key?'primary':'')+'" data-act="graphics" data-quality="'+key+'">'+name+'</button>').join('')+'</div><p>Авто адаптирует разрешение к частоте кадров. На устройствах без WebGL2 используется лёгкий анимированный режим.</p><div class="row between"><b>Показывать FPS и нагрузку</b><button class="btn small '+(s.settings.monitor?'primary':'')+'" data-act="monitor">'+(s.settings.monitor?'Вкл':'Выкл')+'</button></div></div><div class="panel row between"><div><b>Звуковые эффекты</b><p>Звуки ударов и интерфейса</p></div><button class="btn small '+(s.settings.sound?'primary':'')+'" data-act="sound">'+(s.settings.sound?'Вкл':'Выкл')+'</button></div><div class="panel"><b>Локальные данные</b><p>Игра сохраняется в браузере. Экспортируй резервную копию для переноса.</p><div class="row"><button class="btn small" data-act="export">Экспорт</button><button class="btn small" data-act="import">Импорт</button></div><input id="importInput" type="file" accept=".json,application/json" hidden></div><div class="panel"><b>Сброс прогресса</b><p>Безвозвратно удалить сохранение на этом устройстве.</p><button class="btn small" data-act="resetConfirm">Сбросить</button></div></div>',true)}
+function settings(){let quality=s.settings.quality||'auto';modal('Настройки','<div class="stack"><div class="panel graphics-settings"><h3>Графика</h3><div class="quality-picks">'+[['auto','Авто'],['low','Экономия'],['balanced','Баланс'],['high','Высокое']].map(([key,name])=>'<button class="btn small '+(quality===key?'primary':'')+'" data-act="graphics" data-quality="'+key+'">'+name+'</button>').join('')+'</div><p>Авто адаптирует разрешение к частоте кадров. На устройствах без WebGL2 используется лёгкий анимированный режим.</p><div class="row between"><b>Показывать FPS и нагрузку</b><button class="btn small '+(s.settings.monitor?'primary':'')+'" data-act="monitor">'+(s.settings.monitor?'Вкл':'Выкл')+'</button></div></div><div class="panel row between"><div><b>Звуковые эффекты</b><p>Звуки ударов и интерфейса</p></div><button class="btn small '+(s.settings.sound?'primary':'')+'" data-act="sound">'+(s.settings.sound?'Вкл':'Выкл')+'</button></div><div class="panel"><b>Локальные данные</b><p>Игра сохраняется в браузере. Экспортируй резервную копию для переноса.</p>'+(s.rosterArchive?'<p>В архиве сохранены герои и карты из прошлого состава. Открытых героев в архиве — '+Object.keys(s.rosterArchive.owned||{}).length+'. Архив входит в экспорт.</p>':'')+'<div class="row"><button class="btn small" data-act="export">Экспорт</button><button class="btn small" data-act="import">Импорт</button></div><input id="importInput" type="file" accept=".json,application/json" hidden></div><div class="panel"><b>Сброс прогресса</b><p>Безвозвратно удалить сохранение на этом устройстве.</p><button class="btn small" data-act="resetConfirm">Сбросить</button></div></div>',true)}
 function profile(){modal('Дрессировщик','<div class="stack"><div class="panel"><div class="row between"><h3>Уровень '+playerLevel(s)+'</h3><span class="pill">'+(s.xp%240)+' / 240 XP</span></div><div style="margin-top:10px">'+fill(s.xp%240,240)+'</div></div><div class="stats-grid"><div class="stat"><small>Трофеи</small><b>'+s.trophies+'</b></div><div class="stat"><small>Победы</small><b>'+s.wins+'</b></div><div class="stat"><small>Бои</small><b>'+s.battles+'</b></div></div><div class="panel"><div class="row between"><b>'+league(s).name+' лига</b><span class="pill">♜ '+s.trophies+'</span></div><div style="margin-top:10px">'+fill(s.trophies-league(s).min,(league(s).next||league(s).min+1)-league(s).min)+'</div></div><h3>Последние бои</h3>'+(s.history.map(h=>'<div class="result-stat"><span>'+(h.won?'✓ Победа':'Поражение')+' · '+(h.mode==='arena'?'Арена':'Кампания')+'</span><span>'+h.round+' раундов</span></div>').join('')||'<p>Ты ещё не сражался.</p>')+'<button class="btn full" data-meta="wallet">Кошелёк и карточки</button><button class="btn full" data-act="settings">Настройки</button></div>',true)}
 function refresh(){saveNow();switch(screen){case 'home':renderHome();break;case 'collection':renderCollection();break;case 'team':renderTeam();break;case 'pass':renderPass();break;case 'quests':renderQuests();break;case 'shop':renderShop();break;case 'progress':renderProgress();break;case 'events':renderEvents();break;case 'vault':renderVault();break;case 'forge':renderForge();break;default:renderV3(screen);}}
 function startBattle(mode){
@@ -122,8 +190,8 @@ function finishBattle(){
  const seq=sequence;setTimeout(()=>{if(seq===sequence&&screen==='battle')modal(won?'Награды получены':'Результат боя',text,true)},won?(fast?535:882):345);
 }
 function retreat(nav){if(battle&&!battleDone)settle(s,false,battle.mode,battle.round);battleDone=true;sequence++;battle=null;closeModal();saveNow();openScreen(nav||'home',true);}
-function importSave(file){if(!file)return;file.text().then(text=>{try{let x=JSON.parse(text);let valid=[1,2,3].includes(x.version)&&Array.isArray(x.team)&&x.team.length===4&&new Set(x.team).size===4&&x.team.every(id=>getBeast(id)&&x.owned?.[id])&&['gold','gems','essence','xp','trophies','wins','battles','stage'].every(k=>Number.isSafeInteger(x[k])&&x[k]>=0)&&Object.entries(x.owned).every(([id,o])=>getBeast(id)&&o.level>=1&&o.level<=15&&Array.isArray(o.ranks)&&o.ranks.length===4&&o.ranks.every(r=>Number.isInteger(r)&&r>=1&&r<=5))&&x.daily?.counters&&x.season&&Array.isArray(x.receipts);if(!valid)throw Error('Некорректный файл');s=M.normalizeState(x);saveNow();closeModal();openScreen('home',true);toast('Сохранение восстановлено');}catch(e){toast('Некорректный файл сохранения','error')}})}
-document.addEventListener('change',e=>{if(e.target.id==='elementFilter'){element=e.target.value;renderPage=0;renderCollection()}else if(e.target.id==='importInput')importSave(e.target.files[0]);});
+function importSave(file){if(!file)return;file.text().then(text=>{try{let x=JSON.parse(text);let valid=[1,2,3].includes(x.version)&&Array.isArray(x.team)&&x.team.length===4&&new Set(x.team.map(Number)).size===4&&x.team.every(id=>knownBeastId(id)&&x.owned?.[id])&&['gold','gems','essence','xp','trophies','wins','battles','stage'].every(k=>Number.isSafeInteger(x[k])&&x[k]>=0)&&Object.entries(x.owned).every(([id,o])=>knownBeastId(id)&&o.level>=1&&o.level<=15&&Array.isArray(o.ranks)&&o.ranks.length===4&&o.ranks.every(r=>Number.isInteger(r)&&r>=1&&r<=5))&&x.daily?.counters&&x.season&&Array.isArray(x.receipts);if(!valid)throw Error('Некорректный файл');s=M.normalizeState(x);saveNow();closeModal();openScreen('home',true);toast('Сохранение восстановлено');}catch(e){toast('Некорректный файл сохранения','error')}})}
+document.addEventListener('change',e=>{if(e.target.id==='elementFilter'){element=e.target.value;renderCollection(true)}else if(e.target.id==='importInput')importSave(e.target.files[0]);});
 async function handleMeta(el){
  if(el.disabled)return;let a=el.dataset.meta,id=el.dataset.id,num=Number(id),slot=Number(el.dataset.slot),tier=Number(el.dataset.tier),delta=Number(el.dataset.delta)||0,ok=false;
  function done(message='Готово'){refresh();toast(message);sound('reward');}
@@ -236,15 +304,17 @@ document.addEventListener('click',async e=>{
  case 'retreat':retreat(el.dataset.navto);break;
  case 'detail':showDetail(Number(id));break;
  case 'node':$('.mx-detail-stack').innerHTML=S.talentWheel(s,getBeast(detailId),Number(id));break;
+ case 'inspectModel':inspectModel();break;
  case 'preview':{
    let idx=Number(el.dataset.skill),b=getBeast(detailId);detailStage?.preview(idx);
    $$('.show-moves button').forEach(x=>x.classList.toggle('viewing',Number(x.dataset.skill)===idx));$('.try-move').textContent=b.skills[idx].name+' · '+b.skills[idx].cost+' ⚡';break;}
  case 'speed':fast=!fast;renderBattle();break;
- case 'filter':filter=el.dataset.filter;renderPage=0;renderCollection();break;
- case 'page':renderPage+=Number(el.dataset.delta);renderCollection();break;
+ case 'filter':filter=el.dataset.filter;renderCollection(true);break;
+ case 'roleFilter':roleFilter=el.dataset.kind;renderCollection(true);break;
+ case 'clearFilters':roleFilter=filter=element='all';renderCollection(true);break;
  case 'swap':swapModal(Number(el.dataset.slot));break;
  case 'equip':if(s.extra.expeditions.some(e=>e.beast===Number(id)))toast('Зверёк находится в экспедиции','error');else swapModal(null,Number(id));break;
- case 'chooseSwap':if(s.extra.expeditions.some(e=>e.beast===Number(id))){toast('Зверёк в экспедиции','error');break;}s.team[Number(el.dataset.slot)]=Number(id);closeModal();refresh();toast('Отряд обновлён');break;
+ case 'chooseSwap':if(!s.owned[id]||!getBeast(id)||s.team.includes(Number(id)))break;if(s.extra.expeditions.some(e=>e.beast===Number(id))){toast('Зверёк в экспедиции','error');break;}s.team[Number(el.dataset.slot)]=Number(id);closeModal();refresh();toast('Отряд обновлён');break;
  case 'equipSlot':s.team[Number(el.dataset.slot)]=Number(el.dataset.new);closeModal();refresh();toast('Отряд обновлён');break;
  case 'levelup':if(upgrade(s,Number(id))){refresh();showDetail(Number(id));toast('Зверёк улучшен!')}else toast('Недостаточно ресурсов','error');break;
  case 'ascend':if(ascend(s,Number(id))){refresh();showDetail(Number(id));toast('Зверёк получил новую звезду!')}break;
@@ -277,7 +347,7 @@ document.addEventListener('click',async e=>{
 });
 $('#profileBtn').addEventListener('click',()=>{if(screen!=='battle')profile();});
 $('#settingsBtn').addEventListener('click',()=>{if(screen!=='battle')settings();});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(screen==='battle'&&battleDone)retreat('home');else if($('#modalRoot').children.length)closeModal();else if(screen==='battle'&&!battleDone)openScreen('home');}if(screen==='battle'&&!$('#modalRoot').children.length&&['1','2','3','4'].includes(e.key))chooseSkill(Number(e.key)-1)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('.training-room[open]'))return;if(screen==='battle'&&battleDone)retreat('home');else if($('#modalRoot').children.length)closeModal();else if(screen==='battle'&&!battleDone)openScreen('home');}if(screen==='battle'&&!$('#modalRoot').children.length&&['1','2','3','4'].includes(e.key))chooseSkill(Number(e.key)-1)});
 document.addEventListener('visibilitychange',()=>{if(stage)stage.pause=document.hidden;});
 let lastChestReady=new Set();
 setInterval(()=>{let now=Date.now();for(let el of $$('[data-meta-countdown]')){let end=Number(el.dataset.metaCountdown),sec=Math.max(0,Math.ceil((end-now)/1000));el.textContent=sec>=86400?Math.floor(sec/86400)+' д '+Math.floor(sec%86400/3600)+' ч':sec>=3600?Math.floor(sec/3600)+':'+String(Math.floor(sec%3600/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'):Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}

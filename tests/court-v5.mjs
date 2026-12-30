@@ -18,7 +18,7 @@ for(const [w,h] of [[390,650],[1366,724],[820,430]]) {
  }
 }
 for(const id of [0,1,2,3,4,5,6,7,54]){
- const b=ROSTER[id],lo=makeCreature(b),hi=makeCreature(b,{detail:true}),tri=m=>{let n=0;m.traverse(o=>{if(o.name==='cel')n+=o.geometry.index.count/3});return n};
+ const b=ROSTER.find(x=>x.id===id),lo=makeCreature(b),hi=makeCreature(b,{detail:true}),tri=m=>{let n=0;m.traverse(o=>{if(o.name==='cel')n+=o.geometry.index.count/3});return n};
  assert(tri(hi)>tri(lo));models.push([b.name,tri(lo),tri(hi)]);
  for(let pose of ['idle','slash','pounce','radiance','quake','victory','hit'])for(let phase of [0,.2,.47,.8,1]){
   animateCreature(hi,1.3,{pose,phase,travel:.3});hi.updateMatrixWorld(true);hi.traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite)));
