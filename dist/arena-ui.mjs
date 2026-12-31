@@ -298,6 +298,17 @@ function eventText(e){
   wall:'Стена спасает '+v,form:a+' меняет форму',capture:a+' захватывает маяк',tie:'Маяк оспорен'
  })[e.kind]||e.kind;
 }
+const canAdvise=()=>!online&&drill<0&&isActing()&&limit()>0;
+function advice(){
+ const pick=Practice.advise(b);
+ if(!pick)return;
+ show('Совет тактика', '<p>Раунд '+b.round+' · порядок действий до ответа соперника</p>'+
+  pick.orders.map((o,i)=>'<div class="advice-order"><img alt="" src="./art/faces/'+b.units[o.a].hero+'.webp"><span>'+
+   (i+1)+' · '+summary(o)+'</span></div>').join('')+
+  pick.tips.map(t=>'<p>'+t+'</p>').join('')+
+  button('useAdvice',orders.length?'Заменить мои приказы':'Выбрать эти приказы','gold')+
+  '<small>Ход начнётся после подтверждения или по таймеру.</small>'+button('close','Решу сам'));
+}
 function journal(){
  const lesson=!online&&drill>=0?Guide.lessonCard(drill,earned,stars):'';
  const stats=history.length?Guide.resultStats(b,side,history):'';
@@ -305,7 +316,8 @@ function journal(){
   [side,1-side].map(s=>'<p><b>'+(s===side?'Вы':'Соперник')+'</b> · '+(h.timeout[s]?'Пропуск':h.plans[s].map(summary).join(', ')||'Нет действий')+'</p>').join('')+
   '<p>'+eventsOf(h).map(eventText).join('<br>')+'</p>'+
   (!animating&&(!online||ended())?button('watch-'+i,'Посмотреть этот раунд'):'')+'</details>').join('');
- show('Хроника дуэли',lesson+stats+(turns||'<p>События появятся после первого хода.</p>'));
+ show('Хроника дуэли',(canAdvise()?button('advice','Совет тактика · раунд '+b.round,'gold'):'')+lesson+stats+
+  (turns||'<p>События появятся после первого хода.</p>'));
 }
 // Display already resolved frames. Changing speed, pausing training and
 // skipping a replay never dispatch actions or change the shared rules.
@@ -417,6 +429,7 @@ function profileMenu(){
   '<p>'+T.fields[b.field][1]+'</p>';
  const links=(!online||ended())?'<a href="./duel.html?play=train">Тренировка с ИИ</a><a href="./duel.html?play=invite">Пригласить друга</a>':'';
  show(online?'Дуэль · время идёт':'Тренировка · пауза',
+  (canAdvise()?button('advice','Совет тактика','gold'):'')+
   (!online?button('school','Школа арены · ★ '+Guide.progress(stars),'gold')+
     button('configure','Выбрать арену и стиль ИИ')+button('restart','Сыграть заново теми же отрядами'):'')+local+
   (online?'<p>Уровень '+profile.level+' · '+(profileEnabled?'Пилот · рейтинг '+profile.rating+' · Медали '+profile.medals:'Без рейтинга')+'</p>':'')+
@@ -687,6 +700,14 @@ document.addEventListener('click',async e=>{
  }
  if(['restore','newProfile','uploadTeam','downloadTeam'].includes(cmd))return changeAccount(cmd,el);
  if(cmd==='journal'){journal();return}
+ if(cmd==='advice'&&canAdvise())return advice();
+ if(cmd==='useAdvice'&&canAdvise()){
+  const pick=Practice.advise(b);
+  if(pick){
+   reset();orders=pick.orders;selected=null;popup.close();memorise();draw();
+  }
+  return;
+ }
  if(cmd==='copy'){
   const url=location.origin+location.pathname+'#'+queue.invite;
   try{await navigator.clipboard.writeText(url);el.textContent='Ссылка скопирована'}

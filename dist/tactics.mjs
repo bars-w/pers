@@ -282,52 +282,138 @@ export function resolve(state,plans,{timeout=[false,false],capture=false}={}){
  return {state:b,events,frames};
 }
 
-// Evaluates public state only. The caller never passes the opponent's draft.
+// Pick a pair, not two independent winners. All inputs are public (including
+// the previous revealed round). The RNG is supplied by the caller.
+export const BOT_VERSION=2;
+function comboWeight(element,target,forms){
+ // Breaking an empty shield earns little unless the hero can earn rage.
+ if(element==='shade'&&!target.shield&&!target.haste)return .24;
+ if(element==='ember'&&!target.shield&&!forms)return .3;
+ return 1;
+}
+function possibleFocus(b,u,foes){
+ if(u.pos>1||u.shield||u.hp<u.max*.7)return false;
+ let first=0,second=0;
+ for(const enemy of foes){
+  if(!free(b,enemy)||!melee(enemy,0))continue;
+  const k=melee(enemy,1)&&hero(enemy).skills[1].cost<=enemy.energy?1:0;
+  const n=amount(enemy,k,u);
+  if(n>first){second=first;first=n}
+  else second=Math.max(second,n);
+ }
+ return first+second>=u.hp;
+}
+function jointScore(a,b,style){
+ const x=a.o,y=b.o;
+ if(x.k===y.k&&['shift','burst'].includes(x.k))return -Infinity;
+ let score=a.score+b.score;
+ if(a.heal&&b.heal){
+  // Two healers often compete to restore the same missing HP.
+  if(a.area||b.area||x.t===y.t)score-=Math.min(a.score,b.score)*.85;
+  else score-=17;
+ }
+ if(a.defensive&&b.defensive)score-=style===1?10:29;
+ if(x.k==='shift'&&x.t===b.u.pos&&y.k==='take'||
+    y.k==='shift'&&y.t===a.u.pos&&x.k==='take')score-=65;
+ if(a.hit&&b.hit&&x.t===y.t){
+  const [first,second]=a.speed>b.speed||a.speed===b.speed&&a.u.pos<b.u.pos?[a,b]:[b,a];
+  const hp=a.target.hp+a.target.shield;
+  if(first.hit>=hp)return score-Math.max(25,second.score*.8);
+  if(first.hit+second.hit>=hp)score+=style===0?31:23;
+  else score+=style===0?14:3;
+  if(!first.combo&&combos[first.element+second.element])
+   score+=(style===2?42:18)*comboWeight(second.element,a.target,second.rage);
+  if(first.type==='stun'&&second.type==='stun')score-=12;
+  if(first.target.shield&&first.hit>first.target.shield)score+=6;
+ }
+ return score;
+}
 export function plan(b,side,style,random){
- const pool=[],allies=alive(b,side),foes=alive(b,1-side);
- const previous=b.last[1-side];
+ const allies=alive(b,side),foes=alive(b,1-side);
+ const previous=b.last[1-side],pools=[];
+ const supportHeavy=allies.length>1&&allies.every(u=>hero(u).role==='support');
+ const healWeight=supportHeavy&&style!==1&&b.round<9?.58:1;
  for(const u of allies){
-  const form=canForm(b,u);
+  if(!free(b,u))continue;
+  const form=canForm(b,u),actor=hero(u),risk=danger(b,u),pool=[];
+  const repeated=previous.some(p=>p.t===u.id&&[0,1].includes(p.k)&&melee(b.units[p.a],p.k));
+  const urgent=risk&&!u.shield;
+  const exposed=style!==0&&possibleFocus(b,u,foes);
+  const rage=b.forms&&u.hero===0&&!u.used;
+  // Charging the shared gauge matters more once a spread attack can
+  // finish a wounded enemy or put the next burst in reach.
+  const spread=style===0?.37:style===2?.27:.32;
   for(const o of choices(b,u,form)){
-   const {k,t}=o,v=b.units[t],s=hero(u).skills[k],risk=danger(b,u);
-   let score=0;
+   const {k,t}=o,v=b.units[t],s=actor.skills[k],type=s?.type;
+   const heal=type==='heal'||type==='teamheal';
+   const area=k==='burst'||type==='aoe'||type==='teamheal';
+   const defensive=heal||['shift','guard','block','take','riposte'].includes(k);
+   let score=0,hit=0,combo=false;
    if(k==='shift'){
     const swap=cell(b,side,t);
-    if(risk&&t%2!==u.pos%2&&(!swap||swap.hp>u.hp))score=52;
-    if(b.field===2&&t===b.spot&&u.hp/u.max<.65)score+=24;
-   }else if(k==='guard')score=(risk?45:0)+(u.hp/u.max<.35?14:0)+(style===1?10:0);
-   else if(k==='take'){
+    if(urgent&&t%2!==u.pos%2&&(!swap||swap.hp+swap.shield>u.hp+12))score=54;
+    if(b.field===2&&t===b.spot&&u.hp/u.max<.65)score+=30;
+    if(exposed&&swap&&swap.hp+swap.shield>u.hp+10&&swap.pos>=2)score+=style===3?55:33;
+    if(u.trap===b.round||swap?.trap===b.round)score=0;
+   }else if(k==='guard'){
+    score=(urgent?45:0)+(u.hp/u.max<.35?14:0)+(style===1?12:0);
+    if(exposed)score+=style===1?45:23;
+    if(u.shield>u.max*.4)score-=24;
+   }else if(k==='take'){
     const rival=cell(b,1-side,b.spot);
     const contested=rival&&free(b,rival);
-    score=allies.length*12+(style===1?10:0)-(contested?8:0);
-   }
-   else if(k==='burst')score=23*foes.length;
-   else if(k==='block')score=(v.hp/v.max<.42&&u.hp>v.hp?38:0)+(style===1?16:0);
-   else if(k==='riposte')score=style===3&&previous.some(p=>p.t===u.id&&p.k===0)?47:6;
-   else if(s.type==='heal')score=Math.min(v.max-v.hp,amount(u,k))*(style===1?1.7:1.1);
-   else if(s.type==='teamheal')score=allies.reduce((n,x)=>n+Math.min(x.max-x.hp,amount(u,k)),0)*.63;
-   else if(s.type==='aoe'){
-    const count=k===3?foes.filter(x=>x.pos%2===t).length:foes.length;
-    score=count*(k===3?34:9);
+    score=allies.length*13+(style===1?13:0)-(contested?8:0);
+   }else if(k==='burst'){
+    score=foes.reduce((sum,t)=>sum+Math.min(t.hp+t.shield,amount(u,k,t))*.78,0)+10;
+   }else if(k==='block'){
+    score=(v.hp/v.max<.45&&u.hp+u.shield>v.hp?38:0)+(style===1?25:0);
+    if(previous.some(p=>p.t===t&&[0,1].includes(p.k)))score+=19;
+    if(v.cast)score+=24;
+   }else if(k==='riposte')score=repeated||exposed?(style===3?60:25):6;
+   else if(type==='heal'){
+    score=Math.min(v.max-v.hp,amount(u,k))*(style===1?1.32:.93);
+    if(v.hp/v.max<.32)score+=11;
+   }else if(type==='teamheal'){
+    const gain=amount(u,k);
+    score=allies.reduce((n,x)=>n+Math.min(x.max-x.hp,gain),0)*(style===1?.58:.42);
+   }else if(type==='aoe'){
+    const targets=k===3?foes.filter(x=>x.pos%2===t):foes;
+    const rate=k===3?.66:spread+(b.gauge[side]&&b.gauge[side]<100?.066:0);
+    score=targets.reduce((sum,x)=>{
+     const n=amount(u,k,x),hp=x.hp+x.shield;
+     return sum+Math.min(hp,n)*rate+(hp<=n?15:0);
+    },0);
+    if(k===3&&targets.length)score+=8;
     if(style===3&&k===3&&previous.some(p=>p.k==='shift'&&p.t%2===t))score+=13;
    }else{
-    score=amount(u,k,v)*.7+(1-v.hp/v.max)*(style===0?32:10);
-    if(s.type==='shield')score+=style===1?23:9;
-    if(s.type==='stun')score+=v.cast?60:v.stun===b.round?0:12;
-    if(bonus(u,v))score+=style===2?39:19;
-    else if(style===2&&allies.some(x=>combos[hero(u).element+hero(x).element]))score+=12;
-    if(v.hp+v.shield<=amount(u,k,v))score+=27;
-    if(k===0&&u.energy>=42&&u.energy<72)score+=style===3?26:14;
+    hit=amount(u,k,v);
+    score=hit*.78+(1-v.hp/v.max)*(style===0?32:11);
+    if(type==='shield')score+=style===1?27:9;
+    if(type==='stun')score+=v.cast?60:v.stun===b.round?0:12;
+    combo=!!bonus(u,v);
+    if(combo)score+=(style===2?42:21)*comboWeight(actor.element,v,rage);
+    else if(style===2&&allies.some(x=>x!==u&&combos[actor.element+hero(x).element]))score+=6;
+    if(v.hp+v.shield<=hit)score+=29;
+    if(k===0&&u.energy>=42&&u.energy<72)score+=style===3?25:12;
+    if(!melee(u,k)&&b.walls[v.side]&&v.pos===b.spot){score=5;hit=0}
     if(style===3&&previous.some(p=>p.k==='guard'&&p.a===t)&&v.shield)score-=21;
     if(style===3&&previous.some(p=>p.k==='riposte'&&p.a===t)&&melee(u,k))score-=25;
    }
-   pool.push({o,score:score+random()*26});
+   if(heal)score*=b.round===10?1.35:healWeight;
+   pool.push({o,u,hit,combo,type,target:v,heal,area,defensive,rage,element:actor.element,
+    speed:u.speed+(u.haste?2:0),score:score+random()*31});
   }
+  pool.sort((x,y)=>y.score-x.score);
+  pools.push(pool.slice(0,5));
  }
- const result=[];
- for(const {o} of pool.sort((x,y)=>y.score-x.score)){
-  if(valid(b,side,[...result,o]))result.push(o);
-  if(result.length===2)break;
+ if(!pools.length)return [];
+ if(pools.length===1)return [pools[0][0].o];
+ let best=-Infinity,result;
+ for(let i=0;i<pools.length;i++)for(let j=i+1;j<pools.length;j++){
+  for(const a of pools[i])for(const c of pools[j]){
+   const score=jointScore(a,c,style);
+   if(score>best){result=[a.o,c.o];best=score}
+  }
  }
  return result;
 }

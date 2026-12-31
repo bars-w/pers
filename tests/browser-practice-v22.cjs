@@ -76,9 +76,17 @@ const cmd=k=>'[data-cmd="'+k+'"]',key=k=>'[data-key="'+k+'"]',unit=n=>'[data-uni
   await click('#mode',cmd('field-1'),cmd('style-2'),cmd('start'));await play();await ready();
   assert.deepEqual(await page.locator('.tile .info strong').allTextContents(),squad);
   assert.match(await page.textContent('#place'),/Вулкан/);await shot('volcano');
+  await click('#journal',cmd('advice'));await shot('coach');
+  assert.equal(await page.locator('.advice-order').count(),2);
+  await click(cmd('useAdvice'));
+  assert.equal(await page.locator('#orders [data-cmd^="undo"]').count(),2);
+  assert.match(await page.textContent('.seam'),/Раунд 1/);
+  await click(cmd('undo1'),cmd('undo0'));
   await click('#more',cmd('timer'));
   assert.match(await page.textContent('#clock'),/\d+ с/);
   await starts(1);
+  await click('#journal');assert.equal(await page.locator(cmd('advice')).count(),0);
+  await click(cmd('close'));
   assert.match(await page.textContent('#clock'),/Без таймера/);
   await click('#more',cmd('counter'));await play();
   assert.match(await page.textContent('#rival'),/ответ/);

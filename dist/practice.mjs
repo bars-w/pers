@@ -38,17 +38,51 @@ export function opponent(config,b){
  // Separate stream for every round. A rewind does not advance the bot RNG.
  return T.plan(b,1,config.style,T.rng(config.seed^Math.imul(0x61c88647,b.round)));
 }
+// A coach sees exactly the board the player sees. Evaluate the advice without
+// the opposing draft so its explanation remains a forecast, never a spoiler.
+export function advise(b){
+ if(b.winner!==null)return null;
+ const style=b.units.some(u=>u.side===1&&u.cast)?3:
+  T.alive(b,0).some(u=>u.hp/u.max<.4)?1:2;
+ const orders=T.plan(b,0,style,T.rng(0x35738^b.round^b.field*59));
+ if(!orders.length)return null;
+ const {events}=T.resolve(b,[orders,[]]);
+ const own=events.filter(e=>b.units[e.a].side===0);
+ const sequence=own.filter(e=>e.kind==='act').map(e=>e.a);
+ orders.sort((a,c)=>sequence.indexOf(a.a)-sequence.indexOf(c.a));
+ const name=i=>T.hero(b.units[i]).name;
+ const combo=own.find(e=>e.kind==='combo');
+ const interrupt=own.find(e=>e.kind==='interrupt');
+ const defeat=own.find(e=>e.kind==='ko'&&b.units[e.t].side===1);
+ const charge=own.find(e=>e.kind==='cast');
+ const tips=[];
+ if(interrupt)tips.push('Стан прервёт подготовку сильного удара. Цель · '+name(interrupt.t)+'.');
+ if(combo)tips.push('Связка «'+combo.msg+'» · цель — '+name(combo.t)+'. Порядок ударов зависит от скорости бойцов.');
+ if(defeat)tips.push('Урона хватит, чтобы вывести из боя героя '+name(defeat.t)+'. Перехват и щит могут его спасти.');
+ if(charge)tips.push('Заряд оставит сопернику раунд на ответ. Прикройте героя до удара по колонке.');
+ if(orders.some(o=>o.k==='take'))tips.push('Свободный маяк даст щит всему отряду. Если обе стороны заявят захват, щита не будет.');
+ if(orders.some(o=>o.k==='block'))tips.push('Защитник примет первый прямой удар по союзнику. Урон по площади проходит мимо перехвата.');
+ if(orders.some(o=>o.k==='riposte'))tips.push('Ответный удар сработает против ближней атаки. Стан может сорвать контратаку.');
+ if(orders.some(o=>o.k==='shift'))tips.push('Манёвр меняет позицию до атаки. Избегайте отмеченных клеток и опасной колонки.');
+ if(orders.some(o=>o.k==='guard'))tips.push('Защита даст щит и ещё 18 энергии. Следующий приём будет доступен раньше.');
+ const heal=own.filter(e=>e.kind==='heal').reduce((n,e)=>n+e.n,0);
+ const damage=own.filter(e=>e.kind==='damage'&&b.units[e.t].side===1).reduce((n,e)=>n+e.n,0);
+ if(heal)tips.push('Отряд восстановит до '+heal+' здоровья. Проверьте, успеет ли лекарь сходить до атак соперника.');
+ if(damage&&!tips.length)tips.push('Ожидаемый урон по здоровью · '+damage+'. Проверьте, кто ходит первым и может ли цель уйти под прикрытие.');
+ return {orders,tips:tips.slice(0,2)};
+}
 export function snapshot(config,history,draft,timed,fast){
- return JSON.stringify({v:T.VERSION,config,timed,fast,draft,
+ return JSON.stringify({v:T.VERSION,bot:T.BOT_VERSION,config,timed,fast,draft,
   rounds:history.map(h=>[h.plans[0],h.timeout[0]])});
 }
 export function restore(raw){
  if(!raw||raw.length>8192)return null;
  try{
-  const {v,config:s,timed,fast,rounds,draft}=JSON.parse(raw);
+  const {v,bot,config:s,timed,fast,rounds,draft}=JSON.parse(raw);
   if(v!==T.VERSION||!Array.isArray(rounds)||rounds.length>10)return null;
   let config;
   if(s.drill===-1){
+   if(bot!==T.BOT_VERSION)return null;
    if(!T.validTeam(s.enemy)||!inList(s.field,T.fields)||!inList(s.style,T.styles)||
       !Number.isInteger(s.seed)||s.seed!==(s.seed>>>0)||![0,1].includes(s.lead))return null;
    config=sparring(s.team,s);

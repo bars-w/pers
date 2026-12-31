@@ -242,3 +242,6 @@ dialog .secret button{flex:0 0 94px}
 dialog .carry{font-size:13px;line-height:1.25;cursor:pointer}
 dialog .carry input{width:20px;min-height:20px;flex-shrink:0;accent-color:#edb560}
 #account-error{color:#ffdc91}
+.advice-order{display:flex;align-items:center;gap:12px;padding:8px 10px;margin-bottom:6px;border:1px solid #d69d64;border-radius:12px;background:#1f122d}
+.advice-order span{font-size:14px;line-height:1.25;color:#ffe2a6}
+.advice-order img{width:42px;aspect-ratio:1;border-radius:11px}
