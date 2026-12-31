@@ -5,3 +5,4 @@
 __pycache__/
 # Reproducible, disposable platform export directories.
 /out/
+/.arena/

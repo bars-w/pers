@@ -7,6 +7,14 @@ Original local-first browser game. No mandatory backend, subscription, analytics
 ## Run
 Serve the `dist/` directory on any static HTTPS web host. Locally run `python3 -m http.server 8080 --directory dist` and open http://localhost:8080. The optional service worker caches the client after the first visit so it can also load offline. No build step, CDN, or npm install required.
 
+## Tactical duels (v21)
+
+[Запуск, скриншоты и проверка баланса](design/build-v21/README.md) · [Статус плана](design/arena-pvp.md#работы-и-приёмка)
+
+Run `node server/start.mjs` with Node.js 24 and open http://127.0.0.1:8080/. Choose four heroes once in «Отряд». «В бой» enters the arena immediately, searches for an opponent at your level and starts a labelled AI duel after five seconds without a match. «С другом» creates a single-use link. Open it in a separate browser profile. «Тренировка» includes two comeback puzzles and a one-round rewind.
+
+The static build supports offline training and the original campaign. Multiplayer requires the included server on the same origin. It stores data in `.arena/` by default. Ranked play and medals are disabled by default. The private pilot uses normalized stats and a separate server profile.
+
 ## Turn order and sound effects (v20)
 
 [Results and screenshots in Russian](design/build-v20/README.md) · [Battle comparison](design/build-v20/balance.md) · [Sound samples](design/build-v20/effects.wav)

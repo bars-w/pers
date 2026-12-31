@@ -1,0 +1,482 @@
+import * as T from './tactics.mjs';
+import {load,playerLevel,save as store} from './meta.mjs';
+import {ELEMENTS} from './data.mjs';
+import {challenge,drills} from './challenges.mjs';
+import {periodFor} from './cast.mjs';
+import {SoundEffects} from './sfx.mjs';
+
+const $=sel=>document.querySelector(sel);
+const popup=$('#popup'),params=new URLSearchParams(location.search);
+const save=load(),fx=new SoundEffects(),team=save.team;
+const rand=T.rng(crypto.getRandomValues(new Uint32Array(1))[0]);
+const pick=n=>Math.floor(rand()*n);
+const button=(act,text,cls='',disabled=false)=>'<button data-cmd="'+act+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+text+'</button>';
+const row=(text)=>'<div class="note">'+text+'</div>';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const flag=(text,cls)=>text?'<span class="'+cls+'">'+text+'</span>':'';
+const fieldName=['','Лава','Цветок','Гроза','Стена','Маяк'];
+const short=['Удар','Навык','Резонанс','Ульта'];
+const icons={shift:'⇄',guard:'◈',riposte:'↶',take:'⚑',block:'⬡',burst:'✦'};
+const mode=params.get('play')||'find';
+const api='./api/arena';
+let b=T.create([team,team]),side=0,style=0,online=false,match=null,profile,queue;
+let drill=-1,counter=false;
+let selected=null,kind=null,transform=false,orders=[],history=[],cpu,deadline=0,locked=true;
+let activity=0,animating=false,paused=0,offset=0,polling=false,busy=false,warning='',attempt=null;
+let token=localStorage.arenaToken||'',currentId='',roundKey='',lastReplay=false;
+const now=()=>Date.now()+offset;
+const name=id=>T.hero(b.units[id]).name;
+const outcome=n=>n===side?'Победа!':n===2?'Ничья':n===3?'Матч отменён':'Поражение';
+const ended=()=>!!match?.end||b.winner!==null;
+const isActing=()=>!animating&&!locked&&!ended()&&(!online||match?.playing&&now()>=match.start);
+const limit=()=>Math.min(2,T.alive(b,side).filter(u=>T.free(b,u)).length);
+const freeToPick=u=>T.free(b,u)&&u.side===side;
+const ready=()=>T.alive(b,side).filter(freeToPick);
+function reset(){
+ orders=[];kind=null;transform=false;attempt=null;warning='';
+ selected=ready()[0]?.id??null;
+}
+function show(title,html){
+ popup.innerHTML=button('close','×','close')+'<h2>'+title+'</h2>'+html;
+ if(!popup.open)popup.showModal();
+}
+function localPause(){
+ fx.configure(save.settings,document.hidden);
+ if(online){paused=0;return}
+ if(document.hidden||popup.open){if(!paused)paused=Date.now()}
+ else if(paused){deadline+=Date.now()-paused;paused=0}
+}
+document.addEventListener('visibilitychange',localPause);
+window.addEventListener('pagehide',()=>fx.configure(save.settings,true));
+window.addEventListener('pageshow',localPause);
+popup.addEventListener('close',localPause);
+localPause();
+
+function optionList(){
+ const u=b.units[selected];
+ if(!u||!isActing())return [];
+ const rest=orders.filter(o=>o.a!==selected);
+ return T.choices(b,u,transform).filter(o=>T.valid(b,side,[...rest,o]));
+}
+function onCell(o,u,pos,owner){
+ const actor=b.units[o.a];
+ if(o.k==='burst'||o.k===2&&T.hero(actor).skills[o.k].type==='aoe')return owner!==side&&!!u;
+ if(o.k==='shift')return owner===side&&o.t===pos;
+ if(o.k===3&&T.hero(b.units[o.a]).skills[3].type==='aoe')return owner!==side&&pos%2===o.t;
+ return u?.id===o.t;
+}
+function unitTile(state,owner,pos,targets){
+ const u=T.cell(state,owner,pos),enemy=owner!==side;
+ if(enemy&&!match&&locked)return '<div class="tile empty">···</div>';
+ const hazard=T.alive(state,1-owner).some(v=>v.cast?.col===pos%2);
+ const spot=state.field&&state.spot===pos&&(state.field!==4||state.walls[owner])&&(state.field!==5||state.beacon<state.round);
+ const order=orders.findIndex(o=>o.a===u?.id);
+ const tag=[u?.cast?'⚡ Удар 1':null,hazard?'⚠ Удар 1':null,spot?fieldName[state.field]+' 1':null,order>=0?'№'+(order+1):null].filter(Boolean).join(' · ');
+ const choice=targets.find(o=>onCell(o,u,pos,owner));
+ const cls=['tile',enemy?'foe':'',hazard||spot&&[1,3].includes(state.field)?'threat':'',choice?'target':'',
+  u&&isActing()&&u.id===selected?'chosen':'',u?.form?(u.hero===0?'awake flame':'awake stone'):'',!u?'empty':''].join(' ');
+ const open='<button class="'+cls+'" data-cell="'+owner+'-'+pos+'" '+(u?'data-unit="'+u.id+'"':'')+'>';
+ if(!u)return open+flag(tag,'tag')+(choice?'Сюда':'·')+'</button>';
+ const h=T.hero(u),mark=ELEMENTS.find(e=>e.id===u.mark?.element);
+ const status=[u.cast?'Удар '+(u.cast.col?'→':'←'):'',u.stun===state.round?'Стан':'',u.burn?'🔥'+u.burn:'',
+  mark?mark.icon+' '+(u.mark.until-state.round+1):'',u.trap===state.round?'Ловушка':'',u.form?'Ярость '+u.form:'',
+  T.canForm(state,u)?'✦ Готов':'',u.haste?'↑'+u.haste:''].filter(Boolean).join(' ');
+ const combo=choice&&enemy&&typeof kind==='number'&&kind!==3&&T.hero(b.units[selected]).skills[kind].type!=='aoe'&&T.bonus(b.units[selected],u);
+ const damage=choice&&enemy&&(typeof kind==='number'||kind==='burst')?Math.round(T.amount(b.units[selected],kind,u)*(kind===3?1.35:1)):0;
+ const covered=damage&&state.walls[owner]&&pos===state.spot&&kind!==3&&kind!=='burst'&&T.hero(b.units[selected]).skills[kind].type!=='aoe'&&!T.melee(b.units[selected],kind);
+ const forecast=covered?'Стена · 0':combo==='Затмение'?combo+(u.shield?' −щит':u.haste?' −скорость':''):combo;
+ return open+flag(tag,'tag')+'<i class="actor" style="--art:url(art/stances/'+h.id+'.webp);--motion:url(art/rigframes/'+h.id+'.webp);--pace:'+periodFor(h.id)+'s"></i>'+
+  '<span class="info"><strong><span style="color:'+h.e.color+'">'+h.e.icon+'</span> '+h.name+'</strong>'+
+  '<i style="--hp:'+u.hp/u.max*100+'%"></i><b>'+u.hp+'<em> / '+u.max+'</em></b>'+
+  '<small>ϟ '+u.energy+(u.shield?' ◈ '+u.shield:'')+(state.forms&&[0,1].includes(h.id)&&!u.used?' ✦'+u.rage:'')+'</small></span>'+
+  flag(forecast|| (damage?'≈ '+damage+' урона':status),'status')+'</button>';
+}
+function board(state){
+ const targets=optionList().filter(o=>o.k===kind);
+ const first=(state.lead+state.round-1)%2;
+ const group=(s,positions)=>positions.map(i=>unitTile(state,s,i,targets)).join('');
+ $('#place').textContent=T.fields[state.field][0];
+ $('#board').innerHTML=group(1-side,[2,3,0,1])+
+  '<div class="seam" title="Флажок показывает приоритет при равной скорости"><span>'+(first!==side?'⚑ ':'')+'✦ '+state.gauge[1-side]+'%</span> Раунд '+state.round+' / 10 <b>'+(first===side?'⚑ ':'')+'✦ '+state.gauge[side]+'%</b></div>'+
+  group(side,[0,1,2,3]);
+}
+function updateTime(){
+ const remaining=deadline-now();
+ const active=isActing()||queue;
+ $('#clock').textContent=active?Math.max(0,Math.ceil(remaining/1000))+' с':'';
+ $('#time').style.width=(active?Math.max(0,Math.min(1,remaining/15000))*100:0)+'%';
+ $('#time').style.background=remaining<4000?'#ff8b67':'';
+}
+function description(u,k){
+ if(k==='burst')return 'Разлом ударит по всем. Нажмите на любого врага.';
+ if(k===2&&T.hero(u).skills[k].type==='aoe')return 'По всем врагам. Нажмите на любую цель. Урон до щита.';
+ if(k==='shift')return 'Выберите клетку на своей половине. Обмен стоит один приказ.';
+ if(k==='block')return 'Выберите союзника. Первый прямой удар примет защитник.';
+ const s=T.hero(u).skills[k];
+ if(k===3&&s.type==='aoe')return 'Отметьте колонку. Удар в конце следующего раунда. Стан прервёт приём.';
+ if(s.type==='heal')return s.name+' · Выберите союзника для лечения.';
+ return s.name+' · '+(T.melee(u,k)?'Ближний бой. ':'')+'Выберите цель. Урон до щита.';
+}
+function summary(o){
+ const unit=b.units[o.a];
+ let target=o.k==='shift'?' → '+(o.t+1):o.k===3&&T.hero(unit).skills[3].type==='aoe'?
+  (o.t?' → право':' → лево'):o.t!==o.a?' → '+name(o.t):'';
+ return name(o.a)+' · '+T.label(unit,o.k)+target+(o.form?' ✦':'');
+}
+function draw(){
+ if(animating)return;
+ board(b);updateTime();
+ const title=$('#title'),actions=$('#actions'),footer=$('#orders'),hint=$('#hint');
+ const u=b.units[selected],options=optionList(),field=T.fields[b.field];
+ $('#rival').textContent=online?(match?(match.mode==='bot'?'ИИ · '+T.styles[match.style]:match.mode==='friend'?'Дружеская дуэль':'Игрок')+' · Ур. '+match.levels[1-side]:'Сетевая арена'):locked?'Подключение…':drill>=0?'Задача · ИИ'+(counter?' · ответ':''):'Тренировка · ИИ · '+T.styles[style];
+ $('#form').hidden=!isActing()||!u||!T.canForm(b,u);
+ $('#form').className=transform?'on':'';
+ hint.className=warning?'error':'';
+ hint.textContent=warning||field[1];
+ footer.innerHTML='';actions.innerHTML='';
+ if(queue){
+  title.textContent=queue.invite?'Пригласите друга':'Поиск игрока · Ур. '+profile.level;
+  hint.textContent=queue.invite?'Ссылка действует пять минут. После подключения бой начнётся автоматически.':'Подбираем равный отряд. Если нет игрока, через 5 секунд выйдет ИИ.';
+  actions.innerHTML=row(queue.invite?button('copy','Скопировать ссылку','gold'):'Ищем соперника…');
+  footer.innerHTML=button('exit','Отмена');return;
+ }
+ if(ended()){
+  const w=match?.end?.winner??b.winner,reward=profileEnabled&&match?.end?.rewards[side];
+  title.textContent=outcome(w);
+  const last=history.at(-1),log=last?eventsOf(last):[];
+  const pivot=log.find(x=>['interrupt','combo','block','riposte','capture'].includes(x.kind))||log.filter(e=>e.kind==='ko').at(-1);
+  hint.textContent=warning||[match?.end?.reason,pivot?eventText(pivot):'Раундов сыграно · '+history.length].filter(Boolean).join(' · ');
+  actions.innerHTML=row((reward?'Рейтинг '+(reward.change>=0?'+':'')+reward.change+' · Медали +'+reward.medals+'<br>':'')+
+    (last?button('replay','Смотреть бой'):'')+(!online&&last?button('rewind','Переиграть раунд'):''));
+  footer.innerHTML=button('home','В город')+button('journal','Ходы')+
+    (online&&match.mode!=='bot'&&!lastReplay?button('rematch',match.wants?'Ждём…':'Реванш','gold',match.wants):button('again','Ещё бой','gold'));return;
+ }
+ if(!isActing()){
+  title.textContent=online&&match?.own?'Ход принят':'Синхронизация';
+  actions.innerHTML=row(online&&match?.playing?'Ожидаем следующий ход…':'Выводим отряды на поле…');return;
+ }
+ title.textContent=u?name(u.id)+' · '+u.energy+' ϟ · '+(u.speed+(u.haste?2:0))+' ↑':'Ваш ход';
+ if(!warning)hint.textContent=kind!==null?description(u,kind):orders.length===limit()?'Приказы готовы. Нажмите «Ход» или измените выбор.':
+  selected===null?'Нажмите на своего героя, затем выберите действие.':
+  (u?.cast?'Подготовка удара':(drill>=0&&!history.length?drills[drill].hint:field[1]+' Выберите действие.'));
+ if(orders.length===2&&!warning&&kind===null){
+  const pair=side?[[],orders]:[orders,[]];
+  const preview=T.resolve(b,pair).events;
+  const combo=preview.find(e=>e.kind==='combo'&&b.units[e.a].side===side);
+  if(combo)hint.textContent=combo.msg+' · '+name(combo.t)+'. Сработает, если соперник не помешает.';
+  else if(preview.some(e=>e.kind==='miss'&&b.units[e.a].side===side))hint.textContent='Один приказ может пропасть. Проверьте цели и скорость.';
+ }
+ if(u){
+  const h=T.hero(u),moves=[0,1,2,3,'shift','guard','riposte',h.role==='tank'?'block':'burst'];
+  if(h.role==='tank'&&b.gauge[side]>=100)moves.push('burst');
+  if(options.some(o=>o.k==='take'))moves.push('take');
+  actions.innerHTML=moves.map(k=>{
+   const s=typeof k==='number'&&h.skills[k],available=options.some(o=>o.k===k);
+   const desc=s?['Атака',({stun:'Стан',damage:'Выпад',heal:'Лечение',shield:'Барьер'})[s.type],({aoe:'По всем',drain:'Отток',teamheal:'Помощь'})[s.type],s.type==='aoe'?'По зоне':'Спасение'][k]:T.names[k];
+   const cost=s?s.cost+' ϟ':k==='burst'?b.gauge[side]+'%':icons[k];
+   return '<button class="move '+(k===kind?'picked':'')+'" style="--tone:'+(s?h.e.color:'#bf9dd7')+'" data-key="'+k+'" title="'+T.label(u,k)+'" '+(available?'':'disabled')+'>'+desc+'<small>'+cost+'</small></button>';
+  }).join('');
+ }else actions.innerHTML=row(orders.length?orders.map(summary).join('<br>'):'Выберите бойца на поле');
+ footer.innerHTML=[0,1].map(i=>{
+  const o=orders[i];
+  return o?button('undo'+i,name(o.a)+' ×<small>'+ (typeof o.k==='number'?short[o.k]:T.names[o.k])+'</small>'):
+    button('slot'+i,i>=limit()?'—':'＋ Приказ '+(i+1),'',i>=limit());
+ }).join('')+button('confirm','Ход ›','gold',!orders.length||!!attempt);
+}
+function choose(id){
+ if(!freeToPick(b.units[id])){warning='Этот герой пропускает раунд или готовит сильный удар.';return}
+ if(orders.length===2&&!orders.some(o=>o.a===id)){warning='Сначала отмените один приказ внизу.';return}
+ selected=id;kind=null;transform=false;
+}
+function assign(o){
+ orders=orders.filter(x=>x.a!==o.a).concat([o]);
+ selected=ready().find(v=>!orders.some(x=>x.a===v.id))?.id??null;
+ if(orders.length>=limit())selected=null;
+ kind=null;transform=false;fx.play('crystal');
+}
+function selectKey(k){
+ const list=optionList().filter(x=>x.k===k);
+ if(!list.length)return;
+ if(k==='burst'||k===2&&T.hero(b.units[selected]).skills[k].type==='aoe')kind=kind===k?null:k;
+ else if(list.length===1&&list[0].t===selected&&k!=='shift'&&!(k===3&&T.hero(b.units[selected]).skills[3].type==='aoe'))assign(list[0]);
+ else kind=kind===k?null:k;
+}
+function selectCell(owner,pos){
+ const u=T.cell(b,owner,pos);
+ const choice=optionList().find(o=>o.k===kind&&onCell(o,u,pos,owner));
+ if(choice)return assign(choice);
+ if(u?.side===side)choose(u.id);
+ else warning=u?name(u.id)+' · '+T.hero(u).skills[1].name+' · '+(u.cast?'Готовит удар!':'Выберите своего героя и приём.'):'Выберите «Манёвр», чтобы занять клетку.';
+}
+
+function eventsOf(h){return T.resolve(h.before,h.plans,{timeout:h.timeout}).events}
+function eventText(e){
+ const a=name(e.a),v=name(e.t),n=e.n;
+ return ({
+  act:a+' · '+e.msg,damage:v+' −'+n+(e.msg?' · '+e.msg:''),heal:v+' +'+n,shield:v+' щит +'+n,
+  absorb:v+' поглощено '+n,miss:a+' · цель недоступна',ko:v+' выбывает',block:a+' прикрывает '+v,
+  riposte:a+' отвечает '+v,trap:a+' задержан ловушкой',shift:a+' → позиция '+(n+1),
+  combo:e.msg+' · '+v,cast:a+' готовит удар '+(n?'справа':'слева'),fire:a+' · '+e.msg,
+  steal:a+' забирает '+n+' энергии у '+v,stun:v+' оглушён',interrupt:a+' срывает удар '+v,cleanse:v+' очищение',rage:a+' +1 ярость',
+  wall:'Стена спасает '+v,form:a+' меняет форму',capture:a+' захватывает маяк',tie:'Маяк оспорен'
+ })[e.kind]||e.kind;
+}
+function journal(){
+ show('Хроника дуэли',history.map(h=>'<details><summary>Раунд '+h.before.round+'</summary>'+
+  [side,1-side].map(s=>'<p><b>'+(s===side?'Вы':'Соперник')+'</b> · '+(h.timeout[s]?'Пропуск':h.plans[s].map(summary).join(', ')||'Нет действий')+'</p>').join('')+
+  '<p>'+eventsOf(h).map(eventText).join('<br>')+'</p></details>').join('')||'<p>События появятся после первого хода.</p>');
+}
+async function animate(rounds,replay=false){
+ const seq=++activity;
+ animating=true;
+ $('#form').hidden=true;$('#orders').innerHTML='';$('#actions').innerHTML=replay?row(button('skip','К итогу')):'';
+ $('#clock').textContent='';
+ for(const h of rounds){
+  const res=T.resolve(h.before,h.plans,{timeout:h.timeout,capture:true});
+  let from=0;
+  for(const frame of res.frames){
+   if(seq!==activity)return;
+   const events=res.events.slice(from,frame.end);from=frame.end;
+   if(!events.length)continue;
+   const main=events[0],actor=h.before.units[main.a],o=h.plans.flat().find(x=>x.a===actor.id);
+   board(frame.state);
+   $('#title').textContent=(actor.side===side?'Вы':'Соперник')+' · '+eventText(main);
+   $('#hint').textContent=events.slice(1).map(eventText).join(' · ').slice(0,83);
+   const img=$('[data-unit="'+main.a+'"] .actor');
+   if(img&&main.kind==='act'){
+    const index=typeof o?.k==='number'?o.k+1:o?.k==='burst'?6:5;
+    img.style.setProperty('--y',index/9*100+'%');img.classList.add('animate');
+   }
+   for(const e of events){
+    const target=$('[data-unit="'+e.t+'"]');
+    if(!target)continue;
+    const value={damage:'−',heal:'+',shield:'◈ +'}[e.kind];
+    if(value)target.insertAdjacentHTML('beforeend',flag(value+e.n,'float'));
+    if(e.kind==='damage'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+     target.animate([{translate:'0'},{translate:'4px 2px'},{translate:'0'}],{duration:270});
+   }
+   fx.play(events.some(x=>x.kind==='block'||x.kind==='shield')?'metal':T.hero(actor).element);
+   await sleep(replay?800:Math.min(590,3450/res.frames.length));
+  }
+ }
+ if(seq!==activity)return;
+ animating=false;
+ if(!online){deadline=Date.now()+15000;if(paused)paused=Date.now()}
+ if(ended())fx.play((match?.end?.winner??b.winner)===side?'win':'loss');
+ draw();
+}
+function training(field=pick(6)){
+ online=false;match=null;queue=null;locked=false;offset=0;
+ b=T.create([team,T.botTeam(team,rand)],{field,lead:pick(2),forms:true});
+ side=0;style=pick(4);history=[];localStart();
+}
+function localStart(saved){
+ cpu=saved||T.plan(b,1,style,rand);
+ deadline=Date.now()+15000;
+ reset();draw();
+}
+function rewind(){
+ const h=history.pop();
+ b=h.before;paused=0;localStart(h.plans[1]);
+}
+function finishLocal(timed){
+ const own=orders.length?orders:T.fallback(b,0);
+ const h={before:b,plans:[own,cpu],timeout:[timed&&!orders.length,false]};
+ history.push(h);b=T.resolve(b,h.plans,{timeout:h.timeout}).state;
+ cpu=ended()?[]:T.plan(b,1,style,rand);
+ reset();animate([h]);
+}
+function confirm(timed=false){
+ if(!isActing()||attempt)return;
+ if(!online)return finishLocal(timed);
+ if(!orders.length||timed)return;
+
+ attempt={match:currentId,round:b.round,version:T.VERSION,op:crypto.randomUUID?.()||crypto.getRandomValues(new Uint32Array(4)).join('-'),orders};
+ draw();send('submit',attempt);
+}
+function profileMenu(){
+ const local='<p>Герои выходят в порядке из «Отряда». Выберите бойца и приём, затем нажмите на подсвеченную цель. Два приказа раскрываются вместе. ✦ — заряд Разлома.</p>'+
+  '<p>Задний ряд защищён от ближних атак. При угрозе уйдите из отмеченной колонки, оглушите атакующего или поставьте щит. Перехват и контратака действуют один раунд.</p>'+
+  '<p>Вода + молния бьёт по ряду. Земля + огонь ломает щит. Стихийная метка живёт до конца следующего раунда.</p>'+
+  '<p>'+T.fields[b.field][1]+'</p>';
+ const links=(!online||ended())?'<a href="./duel.html?play=train">Тренировка с ИИ</a><a href="./duel.html?play=invite">Пригласить друга</a>':'';
+ show(online?'Дуэль · время идёт':'Тренировка · пауза',local+
+  (online?'<p>Уровень '+profile.level+' · '+(profileEnabled?'Пилот · рейтинг '+profile.rating+' · Медали '+profile.medals:'Без рейтинга')+'</p>':'')+
+  (history.length&&!online?button('rewind','Переиграть последний раунд'):'')+
+  button('rules','Все правила и связки')+links+
+  (!online?'<h3>Задачи · двое против троих</h3>'+drills.map((d,i)=>button('drill'+i,d.name)+(drill===i?button('counter',counter?'Вернуть первый ход ИИ':'Сыграть против ответа ИИ'):'')).join(''):'')+
+  (token?button('profile','Сетевой профиль'):'')+button('exit','Завершить и выйти'));
+ localPause();
+}
+function account(){
+ show('Профиль арены','<p>Сетевая прокачка отделена от кампании. У всех героев доступны четыре приёма. Рейтинг меняют только публичные встречи с человеком в пилотном режиме.</p>'+
+  '<p>Код для переноса профиля на другое устройство. Храните его в секрете. При переносе текущий вход и код прекратят действовать.</p>'+
+  '<input id="recovery" readonly aria-label="Ваш код"><input id="restore" placeholder="Код другого устройства">'+button('restore','Восстановить профиль')+
+  (profile?.history||[]).map(h=>button('record-'+h.id,(h.mode==='bot'?'ИИ':'Игрок')+' · '+(h.winner===h.side?'Победа':h.winner===2?'Ничья':h.winner===3?'Отмена':'Поражение')+' · '+new Date(h.at).toLocaleDateString('ru'))).join(''));
+ $('#recovery').value=localStorage.arenaRecovery||'';
+}
+function rules(){
+ show('Справочник','<p>Перемещения → защита → действия по скорости → сильные приёмы → арена. При равной скорости начинает сторона с флажком ⚑. Приоритет меняется каждый раунд. За 10 раундов уничтожьте противников или сохраните большую долю здоровья.</p>'+
+  '<p>Перехват защищает союзника в той же колонке от одного прямого удара. Контратака отвечает на первый ближний удар. Два пропуска подряд в сети — поражение.</p>'+
+  '<p>Огонь + ветер разносит горение. Вода + земля задерживает перемещение. Свет + тьма снимает усиление. Вода + молния бьёт соседа по ряду. Земля + огонь снимает половину щита.</p>'+
+  '<p>В тренировке и тестовых дуэлях с формами Искра и Брум за два деления ярости могут сменить форму на два раунда. Перехватывайте, срывайте удар или завершайте связки. Искра делит базовый удар по ряду, Брум перехватывает через колонку.</p>'+
+  T.alive(b,side).map(u=>'<details><summary>'+name(u.id)+'</summary>'+T.hero(u).skills.map((s,i)=>'<p>'+s.name+' · '+s.cost+' ϟ<br>'+(i===3&&s.type==='aoe'?'Удар по колонке в конце следующего раунда.':s.desc)+'</p>').join('')+'</details>').join(''));
+}
+let profileEnabled=false;
+async function request(cmd,extra={}){
+ const response=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+  body:JSON.stringify({cmd,match:currentId,seen:history.length,...extra}),signal:AbortSignal.timeout(6000)});
+ const result=await response.json();
+ if(result.error)throw Error(result.error);
+ return result;
+}
+async function login(recover){
+ const r=await request('login',{recover});
+ token=localStorage.arenaToken=r.token;localStorage.arenaRecovery=r.code;
+}
+async function send(cmd,extra={}){
+ if(busy){
+  if(cmd!=='status')setTimeout(()=>send(cmd,extra),120);
+  return;
+ }
+ busy=true;
+ try{
+  let res=await request(cmd,extra);
+  if(res.match&&!res.match.ready&&!res.match.end)
+   res=await request('ready',{match:res.match.id});
+  busy=false;
+  if(cmd==='cancel'&&!res.match||cmd==='leave'){location.replace('./');return}
+  profile=res.profile;profileEnabled=res.ranked;
+  queue=res.queue;offset=res.now-Date.now();
+  if(queue){
+   deadline=queue.until;
+   if(!polling||match){polling=true;match=null;side=0;b=T.create([profile.team,profile.team]);locked=true;draw()}
+   return;
+  }
+  if(!res.match){
+   if(cmd==='status'&&!polling&&!params.has('resume'))return;
+   show('Поиск завершён',button('again','Искать снова')+button('home','В город'));polling=false;return;
+  }
+  const m=res.match;
+  const key=[m.id,m.rounds,!!m.end,m.playing,!!m.own,m.wants,m.deadline].join('/');
+  if(currentId!==m.id)window.history.replaceState(null,'','?resume='+encodeURIComponent(m.id));
+  currentId=m.id;polling=!m.end||m.wants;
+  if(roundKey===key&&!warning)return;
+  if(warning.startsWith('Связь'))warning='';
+  const previous=match;
+  roundKey=key;match=m;deadline=m.deadline;b=m.state;side=m.side;
+  if(m.replay)history=m.replay;
+  else if(m.last&&history.length<m.rounds)history.push(m.last);
+  locked=!m.playing||!!m.own||!!m.end;
+  if(!previous||previous.id!==m.id||previous.rounds!==m.rounds||locked)reset();
+  if(previous?.id===m.id&&previous.rounds<m.rounds&&m.last&&!document.hidden)animate([m.last]);
+  else draw();
+ }catch(e){
+  busy=false;
+  warning=/^[А-Я]/.test(e.message)?e.message:'Связь прервана. Повторяем подключение…';
+  if(!polling||warning==='Нужен вход'||warning==='Матч недоступен'){
+   polling=false;
+   show(warning,button('again','Повторить')+(token?button('profile','Профиль'):'')+button('home','В город'));
+  }else{
+   $('#hint').textContent=warning;
+   if(cmd==='submit'&&!warning.startsWith('Связь'))attempt=null;
+   if(cmd==='submit'&&attempt&&warning.startsWith('Связь'))setTimeout(()=>{if(attempt&&!locked)send('submit',attempt)},1000);
+  }
+ }finally{busy=false}
+}
+async function boot(){
+ draw();
+ if(mode==='train')return training();
+ try{
+  const check=await fetch('./index.html?arena-check',{cache:'no-store',signal:AbortSignal.timeout(3000)});
+  if(check.headers.get('X-Beast-Arena')!=='1')throw Error();
+ }catch{
+  if(mode==='invite'||mode==='profile'||location.hash||params.has('resume')){
+   show('Нужен сервер дуэлей','<p>Игра с другом доступна на сетевом сервере BEAST//BREAK.</p><a href="./duel.html?play=train">Тренировка с ИИ</a>'+button('home','В город'));return;
+  }
+  training();warning='Без сети · тренировка с ИИ. Выберите героя и действие.';draw();return;
+ }
+ online=true;
+ try{
+  if(!token)await login();
+  if(mode==='profile'){
+   try{const r=await request('status');profile=r.profile;profileEnabled=r.ranked}catch{}
+   account();return;
+  }
+  if(params.has('resume'))return send('status',{match:params.get('resume')});
+  await send(location.hash?'join':mode==='invite'?'invite':'find',{team,trainer:playerLevel(save),invite:location.hash.slice(1)});
+ }catch{show('Сервер недоступен',button('again','Повторить')+button('home','В город'))}
+}
+document.addEventListener('click',async e=>{
+ const el=e.target.closest('button');
+ if(!el||el.disabled)return;
+ fx.play('tap');
+ const cmd=el.dataset.cmd||el.id;
+ if(cmd==='close'){if(mode==='profile'&&!match)location.replace('./');popup.close();return}
+ if(cmd==='home')return location.replace('./');
+ if(cmd==='again')return location.replace(!online&&mode==='train'?'./duel.html?play=train':'./duel.html');
+ if(cmd==='skip'){activity++;animating=false;reset();draw();return}
+ if(cmd==='leave'){
+  if(!match&&!queue)return location.replace('./');
+  if(ended()||!online||queue)return queue?send('cancel'):location.replace('./');
+  show('Покинуть арену?','<p>Выход из активной дуэли засчитывается как поражение.</p>'+button('exit','Выйти')+button('close','Продолжить'));return;
+ }
+ if(cmd==='exit'){
+  popup.close();
+  if(queue)return send('cancel');
+  if(online&&!ended()&&match)return send('leave');
+  return location.replace('./');
+ }
+ if(cmd==='more'&&online&&!profile)return account();
+ if(cmd==='more')return profileMenu();
+ if(cmd==='rules')return rules();
+ if(cmd==='profile')return account();
+ if(cmd==='restore'){
+  try{const code=$('#restore').value.trim();if(code){
+   await login(code);
+   const r=await request('status');
+   if(r.profile.team?.every(id=>save.owned[id]&&!save.extra.expeditions.some(e=>e.beast===id))){save.team=r.profile.team;store(save)}
+   location.replace(r.match?'./duel.html':'./');
+  }}
+  catch{$('#restore').value='';$('#restore').placeholder='Проверьте код'}return;
+ }
+ if(cmd==='journal'){journal();localPause();return}
+ if(cmd==='copy'){
+  const url=location.origin+location.pathname+'#'+queue.invite;
+  try{await navigator.clipboard.writeText(url);el.textContent='Ссылка скопирована'}
+  catch{show('Ссылка на дуэль','<input readonly>');$('dialog input').value=url;$('dialog input').select()}
+  return;
+ }
+ if(cmd.startsWith('record-')){
+  if(match&&!ended()||queue)return show('Сначала завершите бой',button('close','Понятно'));
+  popup.close();online=true;paused=0;lastReplay=true;
+  return send('status',{match:cmd.slice(7)});
+ }
+ if(cmd==='rematch')return send('rematch');
+ if(animating)return;
+ if(!online&&(cmd.startsWith('drill')||cmd==='counter')){
+  if(cmd==='counter')counter=!counter;
+  else{drill=+cmd.at(-1);counter=false}
+  const puzzle=challenge(drill,counter);
+  popup.close();paused=0;history=[];b=puzzle.state;localStart(puzzle.orders);return;
+ }
+ if(cmd==='rewind'&&history.length&&!online){popup.close();rewind();return}
+ if(cmd==='replay'&&history.length)return animate(history,true);
+ if(!isActing()||attempt)return;
+ warning='';
+ if(cmd==='confirm')return confirm();
+ if(cmd==='form'){transform=!transform;kind=null}
+ if(cmd.startsWith('undo'))choose(orders.splice(+cmd.at(-1),1)[0].a);
+ if(cmd.startsWith('slot')){selected=ready().find(v=>!orders.some(x=>x.a===v.id))?.id??null;kind=null;transform=false}
+ if(el.dataset.key)selectKey(isNaN(el.dataset.key)?el.dataset.key:+el.dataset.key);
+ if(el.dataset.cell)selectCell(...el.dataset.cell.split('-').map(Number));
+ draw();
+});
+setInterval(()=>{
+ if(animating||paused)return;
+ if(online&&match?.playing&&!locked&&now()>=match.start&&$('#title').textContent==='Синхронизация')draw();
+ updateTime();
+ if(!online&&isActing()&&(now()>=deadline||!limit()))confirm(true);
+},160);
+setInterval(()=>{if(polling&&!busy&&!animating)send('status')},650);
+boot();

@@ -23,7 +23,8 @@ const percent=(n,d)=>d?format(100*n/d):'—';
 const fraction=xs=>percent(xs.filter(Boolean).length,xs.length);
 const total=(xs,f)=>sum(xs.map(f));
 
-function fight(b,rng){
+function fight(b,rng,log){
+
  const first=B.current(b).side;
  const skips=[0,0],moves=[0,0],longest=[0,0],streak={},heals=[0,0];
  let lateDamage=0,lateHeal=0;
@@ -32,6 +33,7 @@ function fight(b,rng){
   const actor=B.current(b);
   moves[actor.side]++;streak[actor.id]=0;
   const {skill,target}=B.decide(b,rng);
+  if(log)log.push([b.round,actor.id,skill.index,target.id,B.validSkills(actor).some(x=>x.index===3)]);
   const hit=B.action(b,skill.index,target.id,rng);
   assert(hit);
   for(const e of hit.events){
@@ -57,6 +59,31 @@ function fight(b,rng){
   skips,moves,longest,heals,lateHeal,lateDamage};
 }
 
+// Capture the original auto policy independently of the tactical mode.
+if(process.argv.includes('--baseline')){
+ const results=[];
+ for(const rank of [1,5]){
+  const s=M.defaults();
+  s.trophies=6500;
+  for(const id of s.team){s.owned[id].level=15;s.owned[id].ranks.fill(rank)}
+  const counts=[0,0,0,0],opening={},rounds=[],replays=[];
+  let wins=0,available=0,skips=0,guard=0,burst=0;
+  for(let i=0;i<N;i++){
+   const rng=battleRandom(i),log=[],b=B.createBattle(s,'arena',rng);
+   const match=fight(b,rng,log);
+   const own=log.filter(row=>row[1][0]==='p');
+   const start=own.map(row=>row[1]+'-'+row[2])[0];
+   opening[start]=(opening[start]||0)+1;
+   for(const [, ,k] of own){if(k==='guard')guard++;else if(k==='burst')burst++;else counts[k]++}
+   if(own.some(row=>row[4]))available++;
+   wins+=Number(match.win);rounds.push(match.round);skips+=sum(match.skips);
+   if(i<2)replays.push({seed:31001+i,log});
+  }
+  results.push({rank,wins,available,guard,burst,counts,opening,median:q(rounds),skips,replays});
+ }
+ console.log(JSON.stringify({version:20,N,results},null,1));
+ process.exitCode=0;
+} else {
 // Sample the shipped matcher, including the player's mastery and keeper.
 function arena(trophies,levels,ranks){
  const s=M.defaults();
@@ -196,3 +223,4 @@ for(const [name,xs] of [['С четвёркой поддержки',pairs.filter
 }
 print('\nВыборка проверяет конкретные составы и поведение текущей автоматики. Для переноса выводов на ручную игру нужны партии с игроками.');
 console.log(lines.join('\n'));
+}

@@ -513,3 +513,13 @@
  .preferences .audio-panel fieldset button{font-size:12px;padding-inline:3px}
  .preferences .audio-panel fieldset span{width:19px}
 }
+
+#app a.fight-now,#app .team-links a,.duel-links a{color:#fff3cd;text-decoration:none}
+#app .team-links a{display:grid;place-items:center}
+.duel-links{display:flex;align-items:stretch;justify-content:center;gap:3px;max-width:100%;padding:0 3px}
+#app .duel-links>*{border:1px solid #ffc26190;background:linear-gradient(#503369,#251737);border-radius:11px;display:grid;place-items:center;text-align:center;padding:5px clamp(4px,1.3vw,12px);min-height:37px;font-size:clamp(11px,3vw,15px);color:#fff0c4;font-weight:700;line-height:1.04}
+@media(orientation:landscape) and (max-height:550px){
+ .duel-links{display:grid;grid-template-columns:repeat(2,1fr);width:28%}
+ #app .duel-links>*{font-size:11px;min-height:28px;padding:2px}
+}
+#app .team-links a.strategy{min-height:36px;padding:3px 12px;border:1px solid #ffdc72;border-radius:12px;background:linear-gradient(#ffab23,#c64406);font-size:clamp(12px,2.1cqh,17px);white-space:nowrap;text-shadow:0 2px 2px #832602}

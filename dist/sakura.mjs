@@ -32,9 +32,14 @@ export function home(s){
   ${side(4,'События','events')+side(6,'Задания','quests',questReady)+side(5,'Пропуск','pass',passReady)+side(7,'Почта','mail',mail)}
  </div>
  <div class="town-actions">
-  <button class="chapter" data-act="battle" data-mode="campaign">Кампания · Глава ${s.stage}　›</button>
-  <button class="fight-now" data-act="battle" data-mode="arena" aria-label="В бой · Арена против ИИ">
-   ${icon(11)}<span>В бой</span>${icon(11)}</button>
+  <div class="duel-links">
+   <button data-act="battle" data-mode="campaign">Кампания · ${s.stage}</button>
+   <button data-act="battle" data-mode="arena" title="Классическая арена против ИИ">Арена ИИ</button>
+   <a href="./duel.html?play=train">Тренировка</a>
+   <a href="./duel.html?play=invite">С другом</a>
+  </div>
+  <a class="fight-now" href="./duel.html" aria-label="В бой · Тактическая дуэль">
+   ${icon(11)}<span>В бой</span>${icon(11)}</a>
   <div class="chest-row">${Array.from({length:Math.min(4,M.chestCapacity(s))},(_,i)=>chest(s.chests[i],i)).join('')}
    <button class="all-chests ${s.reserveRun?.readyAt<=Date.now()?'stock-ready':''}" data-nav="vault" aria-label="Все сундуки и резерв">›${s.reserveRun||Object.values(s.reserve).some(Boolean)?'<i></i>':''}</button>
   </div>
