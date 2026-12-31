@@ -1,6 +1,6 @@
 // Everything in FILES is cacheable. Only the small city shell is required on install.
 const PREFIX='beastbreak@'+self.registration.scope+'#';
-const CACHE=PREFIX+'v22.0.1';
+const CACHE=PREFIX+'v22.0.2';
 const FILES=[
  "./",
  "./app.mjs",

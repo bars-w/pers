@@ -5,27 +5,36 @@ export const rangeToTarget=[2.43,1.719,3.586,1.976];
 // Brum holds his shield ahead of the chest. Stop a frontal slash on the rim.
 const extension={4:.94,6:1.5,7:1.28,14:1.76,17:.71,20:1.42,22:.73,28:1.4,33:1.29,36:1.25,45:1.04,55:1.74};
 const depth={4:.56,5:.86,6:1.18,7:1.11,14:1.17,17:.49,20:1.07,22:.42,28:.71,33:.34,36:.61,40:.25,45:.49,51:.34,54:.28,55:.66};
+// Minimum separation in court units before scaling. Allow room for
+// Brum's shield, Solar's mane and Aurel's wings in the rear-view strips.
+const spriteClearance={1:3.2,20:2.4,28:2.4};
 export function reach(id,pose,target,facing){
  const shield=target===1&&pose==='slash'?smooth((facing-.57)/.35)*.746:0;
  if(extension[id])return extension[id]+.26+((depth[target]??.36)-.26)*smooth(facing)+shield;
  return rangeToTarget[frameFor(id)]+shield;
 }
 export const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
-// A head-on hit down a column used to hide the defender behind the attacker.
-// Approach from the inside of the board and keep the weapon's reach unchanged.
-export function approach(actor,target,pose,portrait){
+// Approach from the inside of the board, preserving weapon reach in 3D.
+export function approach(actor,target,pose,portrait,sprites=false){
  const direction=target.base.clone().sub(actor.base);
  const distance=direction.length();
  direction.normalize();
- if(portrait&&Math.abs(direction.x)<.56){
+ // Flat sprites have no depth test. In the same column, leave room for
+ // the defender's silhouette. Brum's shield also needs extra depth, so
+ // keep his lateral step narrower to avoid covering the next fighter.
+ const column=sprites&&portrait&&actor.u.slot===target.u.slot;
+ const brum=column&&actor.b.id===1;
+ const lateral=brum?.46:.56;
+ if(portrait&&Math.abs(direction.x)<lateral){
   const sign=Math.abs(target.base.x)>2||Math.abs(direction.x)<.13?
    Math.sign(target.base.x)||1:Math.sign(direction.x);
-  direction.x=.56*sign;
+  direction.x=lateral*sign;
   direction.z=Math.sign(direction.z)*Math.sqrt(1-direction.x**2);
  }
  const facing=-direction.x*Math.sin(target.rot)-direction.z*Math.cos(target.rot);
  const stop=reach(actor.b.id,pose,target.b.id,facing)*(.68*actor.fit+.32*target.fit);
- const position=target.base.clone().addScaledVector(direction,-Math.min(distance,stop));
+ const clearance=column?(spriteClearance[actor.b.id]??2.2)*actor.fit:0;
+ const position=target.base.clone().addScaledVector(direction,-Math.min(distance,Math.max(stop,clearance)));
  return {position,direction,facing};
 }
 export function stride(id,pose,p){

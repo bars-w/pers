@@ -187,7 +187,8 @@ export class Stage{
   let pose=moveFor(actor.b,index),ult=index===3||index==='burst',duration=(ult?1560:index===0?825:1040)/speed;
   let targets=['teamheal','aoe'].includes(skill.type)||index==='burst'?this.models.filter(o=>o.u?.side===target.u?.side&&(!o.u||o.u.hp>0)):[target];
   let start=performance.now();
-  this.cast={actor,target,targets,skill,index,pose,ult,start,duration,speed,color:actor.b.e.color,element:actor.b.element};
+  // Keep the original approach if WebGL is lost part-way through a lunge.
+  this.cast={actor,target,targets,skill,index,pose,ult,start,duration,speed,sprites:this.soft,color:actor.b.e.color,element:actor.b.element};
   if((!this.soft||this.cpuPreview)&&!actor.previous)actor.previous=capturePose(actor.m);
   Object.assign(actor,{pose,start,duration,atlasKey:index});return duration
  }
@@ -224,7 +225,7 @@ export class Stage{
     if(melee.has(spell.pose)){
       const step=stride(r.b.id,spell.pose,z);
       travel=step.travel;
-      const path=approach(r,spell.target,spell.pose,this.portrait);
+      const path=approach(r,spell.target,spell.pose,this.portrait,spell.sprites);
       spell.facing=path.facing;d=path.direction;
       m.position.lerp(path.position,travel);
       m.position.y=step.lift;
