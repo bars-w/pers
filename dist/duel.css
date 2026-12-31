@@ -231,3 +231,14 @@ dialog .lesson{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-
  #form{font-size:12px;padding:2px 6px}
  .seam{gap:7px}
 }
+.pilot-status{color:var(--gold);font-size:14px}
+.line-up{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.line-up div{min-width:0;text-align:center;display:grid;gap:3px;justify-items:center}
+.line-up img{width:min(90%,58px);border:1px solid #ffc778;border-radius:20%;aspect-ratio:1;object-fit:cover}
+.line-up span{font-size:clamp(10px,2.7vw,12px);overflow-wrap:anywhere;line-height:1.15}
+dialog .secret,dialog .carry{display:flex;align-items:center;gap:8px}
+dialog .secret input{min-width:0;text-align:start;padding:0 6px}
+dialog .secret button{flex:0 0 94px}
+dialog .carry{font-size:13px;line-height:1.25;cursor:pointer}
+dialog .carry input{width:20px;min-height:20px;flex-shrink:0;accent-color:#edb560}
+#account-error{color:#ffdc91}

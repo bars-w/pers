@@ -24,6 +24,7 @@ const FILES=[
  "./live-rigs.mjs",
  "./duel.css",
  "./arena-ui.mjs",
+ "./arena-profile.mjs",
  "./tactics.mjs",
  "./challenges.mjs",
  "./practice.mjs",

@@ -34,6 +34,7 @@ export class Matches{
   this.db=new DatabaseSync(file);
   this.db.exec(`PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY,token TEXT UNIQUE,recovery TEXT UNIQUE,data TEXT);
+    CREATE TABLE IF NOT EXISTS transfers(profile TEXT PRIMARY KEY,token TEXT UNIQUE,recovery TEXT UNIQUE,expires INTEGER);
     CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY,closed INTEGER,data TEXT);
     CREATE TABLE IF NOT EXISTS queue(id TEXT PRIMARY KEY,invite TEXT UNIQUE,data TEXT);
     CREATE TABLE IF NOT EXISTS ledger(match TEXT,account TEXT,opponent TEXT,season INTEGER,at INTEGER,delta INTEGER,medals INTEGER,rated INTEGER,PRIMARY KEY(match,account));`);
@@ -80,10 +81,18 @@ export class Matches{
  login(input){
   const token=key(),code=key();
   let id;
-  if(input.recover){
-   check(typeof input.recover==='string');
+  if(input.recover!=null||input.cmd==='transfer'){
+   check(typeof input.recover==='string'&&input.recover.length===32,'Неверный код восстановления');
    id=this.sql('SELECT id FROM profiles WHERE recovery=?').get(digest(input.recover))?.id;
    check(id,'Неверный код восстановления');
+   // The new client must durably store both values before activation. A lost
+   // prepare response never invalidates the old device. Keep v21 login support.
+   if(input.cmd==='transfer'){
+    this.sql('INSERT OR REPLACE INTO transfers VALUES(?,?,?,?)')
+     .run(id,digest(token),digest(code),this.clock()+120000);
+    return {token,code};
+   }
+   this.sql('DELETE FROM transfers WHERE profile=?').run(id);
    this.sql('UPDATE profiles SET token=?,recovery=? WHERE id=?').run(digest(token),digest(code),id);
   }else{
    id=key();
@@ -91,6 +100,26 @@ export class Matches{
    this.sql('INSERT INTO profiles VALUES(?,?,?,?)').run(id,digest(token),digest(code),JSON.stringify(p));
   }
   return {token,code};
+ }
+ activate(token){
+  const hash=digest(token);
+  const draft=this.sql('SELECT * FROM transfers WHERE token=?').get(hash);
+  if(!draft){
+   // A previous activation committed but the client may have lost the receipt.
+   check(this.sql('SELECT 1 FROM profiles WHERE token=?').get(hash),'Перенос истёк. Введите код заново');
+   return {ok:true};
+  }
+  check(this.clock()<draft.expires,'Перенос истёк. Введите код заново');
+  this.sql('UPDATE profiles SET token=?,recovery=? WHERE id=?').run(hash,draft.recovery,draft.profile);
+  this.sql('DELETE FROM transfers WHERE profile=?').run(draft.profile);
+  const p=this.profile(draft.profile);
+  p.transfers=(p.transfers||0)+1;this.update(p);
+  return {ok:true};
+ }
+ squad(p,team){
+  check(validTeam(team),'Неверный состав');
+  if(p.team?.every((hero,i)=>hero===team[i]))return;
+  p.team=team;p.teamRev=(p.teamRev||0)+1;
  }
  queue(p,invite=null,since=this.clock()){
   const q={id:p.id,level:level(p),power:power(p.team),team:p.team,since,invite};
@@ -187,6 +216,7 @@ export class Matches{
   this.atomic(()=>{
    if(!this.purgeAt||now>=this.purgeAt){
     this.sql('DELETE FROM matches WHERE closed>0 AND closed<?').run(now-30*DAY);
+    this.sql('DELETE FROM transfers WHERE expires<=?').run(now);
     this.purgeAt=now+DAY;
    }
    for(const {data} of this.sql('SELECT data FROM queue WHERE due<=?').all(now)){
@@ -202,7 +232,7 @@ export class Matches{
  }
  view(p,matchId,client={}){
   const now=this.clock(),queue=this.get('queue',p.id);
-  const out={now,profile:{team:p.team,level:level(p),rating:p.rating,medals:p.medals,history:p.history.filter(h=>now-h.at<30*DAY),season:p.season},ranked:this.ranked};
+  const out={now,profile:{team:p.team,teamRev:p.teamRev||0,level:level(p),rating:p.rating,medals:p.medals,history:p.history.filter(h=>now-h.at<30*DAY),season:p.season},ranked:this.ranked};
   if(queue)out.queue={invite:queue.invite,until:queue.since+queuedFor(queue)};
   const id=matchId||p.current;
   if(!id)return out;
@@ -227,12 +257,19 @@ export class Matches{
  request(token,x){
   this.tick();
   return this.atomic(()=>{
-   if(x.cmd==='login')return this.login(x);
+   if(x.cmd==='login'||x.cmd==='transfer')return this.login(x);
+   if(x.cmd==='activate')return this.activate(token);
    const id=this.sql('SELECT id FROM profiles WHERE token=?').get(digest(token))?.id;
    check(id,'Нужен вход');
    let p=this.profile(id);
    const queued=this.get('queue',id);
    if(x.cmd==='status')return this.view(p,p.current||(!queued&&x.match||null),x);
+   if(x.cmd==='squad'){
+    check(!p.current&&!queued,'Состав закреплён до конца матча или поиска');
+    check(x.teamRev===(p.teamRev||0),'Состав уже изменился. Обновите профиль');
+    this.squad(p,x.team);this.update(p);
+    return this.view(p);
+   }
    if(x.cmd==='cancel'){
     if(queued)this.cancel(id);
     return this.view(p);
@@ -244,7 +281,7 @@ export class Matches{
      check(Number.isSafeInteger(x.trainer)&&x.trainer>0,'Неверный уровень');
      p.casualLevel=x.trainer;
     }
-    p.team=x.team;this.update(p);
+    this.squad(p,x.team);this.update(p);
     if(x.cmd==='join'){
      check(typeof x.invite==='string'&&x.invite.length>0);
      const host=this.sql('SELECT id FROM queue WHERE invite=?').get(x.invite);

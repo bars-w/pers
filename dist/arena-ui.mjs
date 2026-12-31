@@ -1,3 +1,4 @@
+import {access,accountPanel,mayImport,storageError} from './arena-profile.mjs';
 import {fitAtlas,artKey} from './duel-fit.mjs';
 import {DuelView} from './duel-view.mjs';
 import {skillMark} from './sakura.mjs';
@@ -24,7 +25,6 @@ const fieldName=['','Лава','Цветок','Гроза','Стена','Мая�
 const short=['Удар','Навык','Резонанс','Ульта'];
 const icons={shift:'⇄',guard:'◈',riposte:'↶',take:'⚑',block:'⬡',burst:'✦'};
 const mode=params.get('play')||'find';
-const api='./api/arena';
 let b=T.create([team,team]),side=0,style=0,online=false,match=null,profile,queue;
 let drill=-1,counter=false,config,custom,optionsTimer,earned=false,stars=save.academy|0;
 const sessionKey='beast.practice';
@@ -32,8 +32,7 @@ let timedTraining=false;
 const timedRound=()=>online||drill<0&&timedTraining;
 let selected=null,kind=null,transform=false,orders=[],history=[],cpu,deadline=0,locked=true;
 let activity=0,animating=false,paused=0,offset=0,polling=false,busy=false,warning='',attempt=null;
-function readStorage(key){try{return localStorage.getItem(key)||''}catch{return ''}}
-let token=readStorage('arenaToken'),currentId='',roundKey='',lastReplay=false,queuedRequest;
+let currentId='',roundKey='',lastReplay=false,queuedRequest;
 const now=()=>Date.now()+offset;
 const name=id=>T.hero(b.units[id]).name;
 const outcome=n=>n===side?'Победа!':n===2?'Ничья':n===3?'Матч отменён':'Поражение';
@@ -427,7 +426,7 @@ function profileMenu(){
   button('audio','Звук · '+(save.settings.sound?'вкл':'выкл'))+
   button('music','Музыка · '+(musicOn(save.settings)?'вкл':'выкл'),'',!save.settings.sound)+links+
   (!online?'<h3>Двое против троих</h3>'+drills.slice(0,2).map((d,i)=>button('drill'+i,d.name)+(drill===i?button('counter',counter?'Вернуть первый ход ИИ':'Сыграть против ответа ИИ'):'')).join(''):'')+
-  (token?button('profile','Сетевой профиль'):'')+button('exit','Завершить и выйти'));
+  (access.token?button('profile','Сетевой профиль'):'')+button('exit','Завершить и выйти'));
  localPause();
 }
 function school(){
@@ -445,12 +444,72 @@ function configure(reset=false){
   if(focus)popup.querySelector('[data-cmd="'+focus+'"]')?.focus({preventScroll:true});
  }
 }
+let stale=false,profileActive=false;
 function account(){
- show('Профиль арены','<p>Сетевая прокачка отделена от кампании. У всех героев доступны четыре приёма. Рейтинг меняют только публичные встречи с человеком в пилотном режиме.</p>'+
-  '<p>Код для переноса профиля на другое устройство. Храните его в секрете. При переносе текущий вход и код прекратят действовать.</p>'+
-  '<input id="recovery" readonly aria-label="Ваш код"><input id="restore" placeholder="Код другого устройства">'+button('restore','Восстановить профиль')+
-  (profile?.history||[]).map(h=>button('record-'+h.id,(h.mode==='bot'?'ИИ':'Игрок')+' · '+(h.winner===h.side?'Победа':h.winner===2?'Ничья':h.winner===3?'Отмена':'Поражение')+' · '+new Date(h.at).toLocaleDateString('ru'))).join(''));
- $('#recovery').value=readStorage('arenaRecovery');
+ show('Профиль арены',accountPanel({profile,ranked:profileEnabled,current:profileActive,stale,local:load(),button}));
+ if($('#recovery'))$('#recovery').value=access.code();
+}
+async function loadAccount(){
+ let message='';
+ try{
+  const result=await access.request('status');
+  profile=result.profile;profileEnabled=result.ranked;stale=false;
+  profileActive=!!(result.match||result.queue);
+ }catch(e){
+  stale=e.message==='Нужен вход';
+  if(stale){profile=null;profileActive=false}
+  else message='Нет связи с сервером. Проверьте подключение.';
+ }
+ account();
+ $('#account-error').textContent=message;
+}
+function applyTeam(ids){
+ const latest=load();
+ if(!mayImport(latest,ids))return false;
+ latest.team=ids.slice();
+ try{store(latest)}catch{throw Error(storageError)}
+ team.splice(0,team.length,...ids);
+ return true;
+}
+async function changeAccount(cmd,el){
+ const message=$('#account-error');
+ if(!message||message.dataset.busy)return;
+ const input=$('#restore');
+ if(cmd==='restore'&&profile?.history?.length&&!el.dataset.confirm){
+  message.textContent='Сохраните текущий код. После замены профиля он понадобится для возврата.';
+  el.dataset.confirm='1';el.textContent='Подтвердить замену профиля';return;
+ }
+ message.dataset.busy='1';el.disabled=true;
+ try{
+  if(cmd==='newProfile'&&stale){
+   await access.start(true);return location.replace('./duel.html?play=profile');
+  }
+  if(cmd==='uploadTeam'){
+   const res=await access.request('squad',{team:load().team,teamRev:profile.teamRev});
+   profile=res.profile;account();$('#account-error').textContent='Отряд сохранён на арене.';return;
+  }
+  if(cmd==='downloadTeam'){
+   if(!applyTeam(profile.team))throw Error('Проверьте доступность героев');
+   account();$('#account-error').textContent='Отряд сохранён на устройстве.';return;
+  }
+  if(cmd!=='restore'||!input)return;
+  const code=input.value.trim(),carry=$('#carry').checked;
+  if(!code&&!access.pending())throw Error('Введите код со второго устройства');
+  message.textContent='Восстанавливаем профиль…';
+  await access.transfer(code);
+  // The new access is already active. Losing the optional squad sync must
+  // not invite another transfer using a code that has already rotated.
+  try{
+   const r=await access.request('status');
+   if(carry)applyTeam(r.profile.team);
+   location.replace(r.match||r.queue?'./duel.html':'./');
+  }catch{location.replace('./duel.html?play=profile')}
+ }catch(e){
+  if(access.pending()){
+   message.textContent='Данные переноса сохранены. Повторите подтверждение при подключении к сети.';
+   el.textContent='Завершить перенос';
+  }else message.textContent=/^[А-Я]/.test(e.message)?e.message:'Связь прервана. Попробуйте ещё раз.';
+ }finally{delete message.dataset.busy;el.disabled=false}
 }
 function rules(){
  show('Справочник','<p>Перемещения → защита → действия по скорости → сильные приёмы → арена. При равной скорости начинает сторона с флажком ⚑. Приоритет меняется каждый раунд. За 10 раундов уничтожьте противников или сохраните большую долю здоровья.</p>'+
@@ -463,15 +522,7 @@ let profileEnabled=false;
 async function request(cmd,extra={}){
  const current=match&&match.id===(extra.match??currentId);
  const revision=cmd==='status'&&current&&!warning?match.revision:undefined;
- const response=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-  body:JSON.stringify({cmd,wire:2,match:currentId,seen:current?history.length:undefined,revision,...extra}),signal:AbortSignal.timeout(6000)});
- const result=await response.json();
- if(result.error)throw Error(result.error);
- return result;
-}
-async function login(recover){
- const r=await request('login',{recover});
- token=localStorage.arenaToken=r.token;localStorage.arenaRecovery=r.code;
+ return access.request(cmd,{match:currentId,seen:current?history.length:undefined,revision,...extra});
 }
 async function send(cmd,extra={}){
  if(cmd==='submit'&&(extra!==attempt||extra.match!==currentId||extra.round!==b.round||locked))return;
@@ -516,7 +567,7 @@ async function send(cmd,extra={}){
   warning=/^[А-Я]/.test(e.message)?e.message:'Связь прервана. Повторяем подключение…';
   if(!polling||warning==='Нужен вход'||warning==='Матч недоступен'){
    polling=false;
-   show(warning,button('again','Повторить')+(token?button('profile','Профиль'):'')+button('home','В город'));
+   show(warning,button('again','Повторить')+(access.token?button('profile','Профиль'):'')+button('home','В город'));
   }else{
    $('#hint').textContent=warning;
    if(cmd==='submit'&&!warning.startsWith('Связь'))attempt=null;
@@ -550,14 +601,15 @@ async function boot(){
  }
  online=true;
  try{
-  if(!token)await login();
-  if(mode==='profile'){
-   try{const r=await request('status');profile=r.profile;profileEnabled=r.ranked}catch{}
-   account();return;
-  }
+  await access.start();
+  if(mode==='profile')return loadAccount();
   if(params.has('resume'))return send('status',{match:params.get('resume')});
   await send(location.hash?'join':mode==='invite'?'invite':'find',{team,trainer:playerLevel(save),invite:location.hash.slice(1)});
- }catch{show('Сервер недоступен',button('again','Повторить')+button('home','В город'))}
+ }catch(e){
+  show(e.message===storageError?'Хранилище недоступно':'Сервер недоступен',
+   (e.message===storageError?'<p>'+storageError+'.</p>':'')+
+   button('retryEntry','Повторить')+'<a href="./duel.html?play=train">Тренировка с ИИ</a>'+button('home','В город'));
+ }
 }
 document.addEventListener('click',async e=>{
  const el=e.target.closest('button');
@@ -604,7 +656,7 @@ document.addEventListener('click',async e=>{
   if(online&&!ended()&&match)return send('leave');
   return location.replace('./');
  }
- if(cmd==='more'&&online&&!profile)return account();
+ if(cmd==='more'&&online&&!profile)return loadAccount();
  if(cmd==='more')return profileMenu();
  if(cmd==='audio'||cmd==='music'){
   const s=save.settings;
@@ -623,16 +675,17 @@ document.addEventListener('click',async e=>{
   popup.querySelector('[data-cmd="'+cmd+'"]').focus({preventScroll:true});return;
  }
  if(cmd==='rules')return rules();
- if(cmd==='profile')return account();
- if(cmd==='restore'){
-  try{const code=$('#restore').value.trim();if(code){
-   await login(code);
-   const r=await request('status');
-   if(r.profile.team?.every(id=>save.owned[id]&&!save.extra.expeditions.some(e=>e.beast===id))){save.team=r.profile.team;store(save)}
-   location.replace(r.match?'./duel.html':'./');
-  }}
-  catch{$('#restore').value='';$('#restore').placeholder='Проверьте код'}return;
+ if(cmd==='profile')return loadAccount();
+ if(cmd==='retryEntry')return location.reload();
+ if(cmd==='resume')return location.replace('./duel.html');
+ if(cmd==='reveal'){
+  const input=$('#recovery'),reveal=input.type==='password';
+  input.type=reveal?'text':'password';
+  el.textContent=reveal?'Скрыть':'Показать';
+  if(reveal)input.select();
+  return;
  }
+ if(['restore','newProfile','uploadTeam','downloadTeam'].includes(cmd))return changeAccount(cmd,el);
  if(cmd==='journal'){journal();return}
  if(cmd==='copy'){
   const url=location.origin+location.pathname+'#'+queue.invite;
