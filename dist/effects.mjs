@@ -148,6 +148,30 @@ function petalSeal(S,m,t,p){
  }
  c.restore();
 }
+function statuses(c,S,r,t){
+ for(let m of S.models){
+  if(!m.m.visible||!m.u)continue;
+  let a=S.point(m.m.position,1.16);
+  if(m.u.shield)arc(c,a.x,a.y,r*.36,'#82c9ffac',2,1.236);
+  if(m.u.stun)stamp(c,a.x,a.y,r,'#ffd799',fract(t*.9),'stun');
+  if(m.u.burn)glow(c,a.x,a.y+r*.268,r*.22,'#ff4418',.36+.19*sin(t*12));
+ }
+}
+// Fade overlapping spell light near each face, leaving impacts at ground
+// level intact. Status icons and hit feedback are drawn above this pass.
+function softenGroupSpell(c,S,targets,r){
+ c.save();c.globalCompositeOperation='destination-out';
+ for(const m of targets){
+  if(!m.m.visible)continue;
+  const fit=m.fit??1,{x,y}=S.point(m.m.position,1.76*fit),radius=.44*r*fit;
+  const fade=c.createRadialGradient(x,y,0,x,y,radius);
+  fade.addColorStop(0,'rgba(0,0,0,.84)');
+  fade.addColorStop(.52,'rgba(0,0,0,.72)');
+  fade.addColorStop(1,'transparent');
+  c.fillStyle=fade;c.fillRect(x-radius,y-radius,2*radius,2*radius);
+ }
+ c.restore()
+}
 export function effects(S,now,t,p,floorOnly=false){
  let {floor:l,fg:c,models,w,h,cast:q}=S,r=S.size,low=S.quality==='low';
  if(!floorOnly){if(!S.gpuFloor||S.mode==='single')l.clearRect(0,0,w,h);c.clearRect(0,0,w,h)}
@@ -186,13 +210,8 @@ export function effects(S,now,t,p,floorOnly=false){
   c.fillStyle=i%4?'#ffabd3a4':'#fff3fae3';c.fill()
  }
  c.save();c.globalCompositeOperation='lighter';
- for(let m of models){
-  if(!m.m.visible||!m.u)continue;
-  let a=S.point(m.m.position,1.16);
-  if(m.u.shield)arc(c,a.x,a.y,r*.36,'#82c9ffac',2,1.236);
-  if(m.u.stun)stamp(c,a.x,a.y,r,'#ffd799',fract(t*.9),'stun');
-  if(m.u.burn)glow(c,a.x,a.y+r*.268,r*.22,'#ff4418',.36+.19*sin(t*12));
- }
+ const group=S.mode==='battle'&&q?.targets.length>1;
+ if(!group)statuses(c,S,r,t);
  if(q&&p<1){
   let a=S.point(q.actor.m.position,1.16),b=S.point(q.target.m.position,1.151),heal=q.skill.type.includes('heal'),shield=q.pose==='guard',color=heal?'#43e89b':shield?'#74cbff':tint[q.element],pwr=q.ult?1.34:1;
   // Reserve foreground for the moving weapon when inspecting a single hero.
@@ -233,20 +252,27 @@ export function effects(S,now,t,p,floorOnly=false){
     c.save();c.globalAlpha=Math.sin(d*PI)*.74;c.globalCompositeOperation='source-over';
     slash(c,b.x,b.y+r*.028,r*.475,d,color,q.actor.u?.side?.625:-.63);c.restore()
    }
-   const area=q.targets.length>1;
    for(let [i,m] of q.targets.entries()){
     let u=S.point(m.m.position,1.12);
-    if(heal||shield)stamp(targetLayer,u.x,u.y,r*pwr*(area?.81:1),color,d,q.skill.type);
+    if(!inspecting&&q.skill.type==='teamheal'){
+     // The actual heal event supplies the crosses and glow, only for HP gained.
+     c.save();c.globalAlpha=Math.sin(d*PI);
+     arc(c,u.x,u.y+.36*r,.36*r,color,2,.29);c.restore();
+    }else if(heal||shield)stamp(targetLayer,u.x,u.y,r*pwr,color,d,q.skill.type);
     else if(S.reduced)arc(targetLayer,u.x,u.y+r*.25,r*.28,color,1.6,.38);
     else if(q.index!==0||q.pose==='spark'){
      // Keep the head above the strike. Neighbouring columns have slightly
      // different tongues of flame but the same gameplay contact frame.
-     const offset=inspecting?0:area?.173:.119;
-     const radius=inspecting?1:area?.68:.84;
+     const offset=inspecting?0:group?.173:.119;
+     const radius=inspecting?1:group?.68:.84;
      impact(targetLayer,u.x,u.y+r*offset,r*pwr*radius,q.element,t+i*.137,d,q.ult)
     }
    }
   }
+ }
+ if(group){
+  if(p>.15&&p<.965)softenGroupSpell(c,S,q.targets,r);
+  statuses(c,S,r,t);
  }
  for(let ev of S.hits){
   // The caster can still be lunging when the party receives its shields.

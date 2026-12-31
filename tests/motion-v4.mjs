@@ -54,6 +54,29 @@ const floor=pen(),fg=pen();
  assert.deepEqual(centres,[[80,60],[60,120]]);
  ctx.done();floor.done();
 }
+// Both allies are targeted. Only the ally who gained HP has a heal event.
+// A plus sign has two strokes in a single path.
+{
+ const ctx=pen(),crosses=[],b=ROSTER[2];
+ let strokes=[];
+ ctx.beginPath=()=>{strokes=[]};
+ ctx.moveTo=x=>strokes.push(x);
+ ctx.stroke=()=>{if(strokes.length===2)crosses.push(strokes[0])};
+ const targets=[60,180].map(x=>{
+  const base={x,y:100};
+  return {base,b,m:{position:base,visible:true}}
+ });
+ const [actor,target]=targets;
+ const cast={actor,target,targets,skill:b.skills[2],index:2,element:b.element,pose:moveFor(b,2)};
+ const stage={floor,fg:ctx,models:targets,mode:'battle',cast,gpuFloor:true,
+  hits:[],w:242,h:224,size:60,point:pos=>pos};
+ effects(stage,650,.65,.625);
+ assert.equal(crosses.length,0);
+ stage.hits.push({r:target,type:'heal',color:'#80ffac',start:490,duration:655});
+ effects(stage,650,.65,.625);
+ assert(crosses.length>0&&crosses.every(x=>x>120));
+ ctx.done();floor.done();
+}
 function checkFX(b,index,pose,root){
  let actor={m:root,b,id:b.id},skill=b.skills[index]||{type:index==='burst'?'aoe':'guard'};
  const S={active:null,targets:[],hits:[],mode:'single',floor,fg,models:[actor],w:370,h:318,size:260,point:(_,dy)=>({x:185,y:290-dy*97}),cast:{actor,target:actor,targets:[actor],pose,index,element:b.element,skill,ult:index===3||index==='burst'}};
