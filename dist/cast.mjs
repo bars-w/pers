@@ -27,12 +27,3 @@ const entries={
 };
 export const profiles=Object.fromEntries(Object.entries(entries).map(([id,[face,coat,accent,dye,iris,period,width,shift,lean,action]])=>
  [id,{face,coat,accent,dye,iris,period,width,shift,lean,action}]));
-
-// Vertical centre, half-height and half-width, allowing for the moving
-// extremities of the default idle and action views in the inspection booth.
-export const framing={
- 4:[1.457,1.581,1.936],5:[1.291,1.522,1.238],6:[.957,1.211,1.634],7:[1.216,1.471,1.491],
- 14:[1.251,1.557,2.079],17:[1.441,1.586,1.372],20:[1.302,1.543,1.515],22:[1.27,1.337,1.064],
- 28:[1.318,1.54,2.329],33:[1.279,1.509,1.751],36:[.942,1.172,1.737],40:[1.369,1.517,1.547],
- 45:[1.083,1.316,1.316],51:[1.278,1.401,1.738],54:[1.337,1.526,1.704],55:[1.124,1.372,1.806]
-};

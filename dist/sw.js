@@ -221,6 +221,8 @@ const FILES=[
  "./art/rigframes/55-1.webp",
  "./art/rigframes/55-2.webp",
  "./arena.mjs",
+ "./booth.mjs",
+ "./art/booth.mjs",
  "./art/400Regular.woff2",
  "./art/700Bold.woff2",
  "./art/faces/0.webp",

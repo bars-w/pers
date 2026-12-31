@@ -1,13 +1,14 @@
 import {shiftPoses} from './timeline.mjs';
 import {openDevice,recordBackend,releaseContext} from './graphics.mjs';
 import {T,makeCreature,animateCreature} from './creatures.mjs';
-import {frameFor,angleFor,framing} from './cast.mjs';
+import {frameFor,angleFor} from './cast.mjs';
+import {booth} from './booth.mjs';
 import {raster} from './software.mjs';
 import {batchRig} from './gpu-rig.mjs';
 import {gpuRenderer,SpriteRenderer,QUALITY,resolution,FrameMeter,GpuTimer,meterText,makeShadowTexture} from './render-runtime.mjs';
 import {melee,moveFor} from './motion.mjs';
 import {capturePose,crossfade} from './choreography.mjs';
-import {stride,reach,parry} from './footwork.mjs';
+import {stride,approach,parry} from './footwork.mjs';
 import {relics} from './relics.mjs';
 import {effects} from './effects.mjs';
 import {courtyard} from './scenery.mjs';
@@ -76,11 +77,20 @@ export class Stage{
    this.buildFloor();
   }else{
    this.size=h*.84;c.fov=25;
-   const [center,half,width]=framing[this.models[0]?.b.id]??[1.333,1.59,1.22];
-   const distance=Math.max(half,width/a)/Math.tan(c.fov*PI/360);
-   c.position.set(0,center+.527,distance);c.lookAt(0,center,0);c.updateProjectionMatrix();c.updateMatrixWorld()
+   this.turn=null;
+   this.fitSingle(0);
   }
   this.rest=c.position.clone();this.fov=c.fov;this.labelsDirty=true;
+ }
+ fitSingle(now){
+  const r=this.models[0],c=this.camera;
+  if(!r)return;
+  const phase=r.pose?clamp((now-r.start)/r.duration):0;
+  if(this.turn===r.rot&&this.viewPhase===phase&&this.viewPose===r.pose)return;
+  this.turn=r.rot;this.viewPhase=phase;this.viewPose=r.pose;
+  const {center,distance}=booth(r.b.id,c.aspect,r.rot,r.style,r.pose,phase);
+  c.position.set(0,center+.527,distance);c.lookAt(0,center,0);
+  c.updateProjectionMatrix();c.updateMatrixWorld();
  }
  buildFloor(){
   disposeTree(this.world);const court=courtyard(this,this.accent);this.world.add(court);this.lanterns=court.userData.lanterns;this.terrainDirty=true;
@@ -137,13 +147,16 @@ export class Stage{
   // Reuse the GL context, canvas, observers and projection when changing outfits.
   if(this.models.length){
    disposeTree(this.units);disposeTree(this.shadows);
-   this.models.length=0;this.hits.length=0;this.cast=null;this.dragX=null;this.forceResize=true;
+   this.models.length=0;this.hits.length=0;this.cast=null;this.dragX=null;
   }
   this.style=style;
   this.mode='single';this.floor.canvas.style.display='block';
   const r=this.create(b);
   recordBackend(this.host,'hero',this.backend,this.device);
   if(same)r.rot=angle;
+  // ResizeObserver can have measured an empty booth while the first model
+  // was still loading. Its generic projection is wrong for long wings/tails.
+  this.forceResize=true;
   this.resize();
   if(greeting&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
    Object.assign(r,{pose:'signature',start:performance.now(),duration:2160});
@@ -183,18 +196,15 @@ export class Stage{
   if(!this.rest)return;
   let z=spell?clamp((now-spell.start)/spell.duration):0;
   if(spell&&z>=1)this.cast=null;
-  let moving=!this.reduced&&!!spell&&(!this.soft||this.cpuPreview),updateCamera=moving||this.cameraMoving;this.cameraMoving=moving;
+  if(this.mode==='single')this.fitSingle(now);
+  let moving=this.mode==='battle'&&!this.reduced&&!!spell&&!this.soft,updateCamera=moving||this.cameraMoving;this.cameraMoving=moving;
   if(updateCamera){c.position.copy(this.rest);c.fov=this.fov;
-  if(spell&&this.mode==='single'&&(!this.soft||this.cpuPreview)){
-   let focus=Math.sin(z*PI)**2;
-   c.fov+=focus*(spell.ult?4.7:2.1);
-   c.position.y-=focus*(spell.ult?.23:.08);
-   c.position.x+=Math.sin(z*2*PI)*focus*.102;
-  }
   if(spell&&this.mode==='battle'&&!this.soft){
-   let focus=Math.sin(z*PI)**2,amp=(spell.ult?.138:.044)*focus;
-   c.fov*=1-amp;c.position.x+=spell.actor.base.x*amp*.49;
-   c.position.y+=(spell.ult?.162:.062)*Math.sin(z*110)*clamp(1-Math.abs(z-.49)*9);
+   const area=spell.targets.length>1;
+   const focus=Math.sin(z*PI)**2,amp=(area?.022:spell.ult?.079:.042)*focus;
+   c.fov*=1-amp;
+   if(!area)c.position.x+=(spell.actor.base.x+spell.target.base.x)*amp*.45;
+   c.position.y+=(spell.ult?.113:.051)*Math.sin(z*86)*clamp(1-Math.abs(z-.49)*9);
   }
   c.updateProjectionMatrix();c.updateMatrixWorld();}
   for(let [i,r] of this.models.entries()){
@@ -214,10 +224,9 @@ export class Stage{
     if(melee.has(spell.pose)){
       const step=stride(r.b.id,spell.pose,z);
       travel=step.travel;
-      const distance=Math.max(.001,d.length());
-      const facing=-(d.x*Math.sin(spell.target.rot)+d.z*Math.cos(spell.target.rot))/distance;
-      const stop=reach(r.b.id,spell.pose,spell.target.b.id,facing)*(.68*r.fit+.32*spell.target.fit);
-      m.position.addScaledVector(d,travel*Math.max(0,1-stop/distance));
+      const path=approach(r,spell.target,spell.pose,this.portrait);
+      spell.facing=path.facing;d=path.direction;
+      m.position.lerp(path.position,travel);
       m.position.y=step.lift;
     }
     let dir=Math.atan2(d.x,d.z)-r.rot;m.rotation.y+=Math.atan2(Math.sin(dir),Math.cos(dir))*Math.sin(z*PI)
@@ -250,8 +259,7 @@ export class Stage{
   }
   if(!this.soft&&spell?.pose==='slash'&&this.mode==='battle'&&spell.actor!==spell.target){
    const {actor,target}=spell;
-   const dir=target.base.clone().sub(actor.base).normalize();
-   parry(actor.m,target.m,z,-dir.x*Math.sin(target.rot)-dir.z*Math.cos(target.rot));
+   parry(actor.m,target.m,z,spell.facing??0);
   }
   for(let {id,el} of this.labels){
    let r=this.models.find(x=>x.id===id);if(!r||r.u.hp<=0){el.style.opacity='0';el.style.pointerEvents='none';continue}

@@ -162,10 +162,10 @@ function staff(j){
 }
 const builds=[
  // shoulder, midsection, shoulder height, head scale, thigh, shin, leg, arm, upper arm
- [.231,.114,.629,.405,.601,.615,.085,.065,.377],
- [.489,.254,.752,.549,.548,.526,.154,.152,.381],
- [.18,.106,.591,.402,.547,.528,.062,.054,.351],
- [.228,.134,.591,.439,.548,.538,.088,.071,.368]
+ [.231,.114,.629,.557,.601,.615,.085,.065,.377],
+ [.489,.254,.752,.668,.548,.526,.154,.152,.381],
+ [.18,.106,.591,.475,.547,.528,.062,.054,.351],
+ [.228,.134,.591,.546,.548,.538,.088,.071,.368]
 ];
 // Gripping fingers are built in the frame of the handle. The upper glove
 // stays on the forearm, so rotating a blade also turns its knuckles.
@@ -513,7 +513,7 @@ export function dressLeads(r,lod){
  const [chest,mid,high,size]=builds[id];
  const fox=!id,tank=id===1,healer=id===2,cat=id===3;
  r.feet=[];r.weapons=[];r.palms=[];r.mantle=[];
- head.position.set(0,high+.626*size+(tank?.023:.012),.027);
+ head.position.set(0,high+.619*size+(tank?.01:.012),fox?.046:.027);
  head.scale.set(size,size*(fox?.929:1),size);
  r.restHead=head.position.clone();
  portraitSculpt(r,lod);

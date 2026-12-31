@@ -25,7 +25,7 @@ function lightning(c,x,y,x1,y1,color,t,r){
 function slash(c,x,y,r,p,col,rot){
  c.save();c.translate(x,y);c.rotate(rot);
  let s=-2.69+p*.94,e=s+sat(p*4)*3.121;
- c.shadowBlur=12;c.shadowColor=col;
+ c.shadowBlur=Math.min(6,r*.08);c.shadowColor=col;
  for(let j=0;j<3;j++){
   c.translate(-r*.049,r*.109);
   c.beginPath();c.ellipse(0,0,r,r*.365,0,s,e);c.ellipse(0,0,r,r*.267,0,e,s,true);c.fillStyle=col;c.fill();
@@ -56,8 +56,12 @@ function stamp(c,x,y,r,col,p,kind){
  c.restore()
 }
 function impact(c,x,y,r,e,t,p,ul){
- let color=tint[e];c.save();c.translate(x,y);c.globalAlpha*=Math.sin(PI*sat(p))**.61;c.lineCap='round';c.shadowColor=color;c.shadowBlur=5;
- if(e==='volt'){for(let i=0;i<(ul?5:3);i++)lightning(c,r*.321*sin(i*8+t*4),-r*1.528,0,.17*r,color,t+i,r)}
+ // Opaque paint over a translucent core. Adding all the crystal faces and
+ // sparks together would turn an entire row of targets solid white.
+ let color=tint[e];c.save();c.translate(x,y);c.globalCompositeOperation='source-over';
+ c.globalAlpha*=Math.sin(PI*sat(p))**.66*(1-.64*sat((p-.27)/.29));
+ c.lineCap='round';c.shadowColor=color;c.shadowBlur=Math.min(3,r*.035);
+ if(e==='volt'){for(let i=0;i<(ul?3:2);i++)lightning(c,r*.405*sin(i*8+t*4),-r*1.39,r*.125*sin(i*2.7),.12*r,color,t+i,r)}
  else if(e==='terra'){
   // Cut crystal faces catch light separately, then sink as the wave recedes.
   for(let i=-2;i<=2;i++){
@@ -83,9 +87,9 @@ function impact(c,x,y,r,e,t,p,ul){
   arc(c,0,r*.338,r*(.27+p*.49),'#ffd488',r*.012*(1-p),.22);
   rays(c,0,r*.21,.92*r,36,'#ffce69',p,1.63);
  }else if(e==='ember'){
-  for(let i=-4;i<=4;i++){
+  for(let i=-3;i<=3;i++){
    const h=r*(.305+.437*Math.abs(cos(i+t*9)))*sat(p*5)*sat((1-p)*3.4);
-   c.save();c.translate(i*r*.089,r*(.331-.014*i*i));c.rotate(i*.069);
+   c.save();c.translate(i*r*.113,r*(.331-.014*i*i));c.rotate(i*.092);
    for(const core of [false,true]){
     const tall=h*(core?.703:1),w=r*(core?.085:.165);
     const fire=c.createLinearGradient(0,-tall,0,0);
@@ -108,7 +112,7 @@ function impact(c,x,y,r,e,t,p,ul){
    arc(c,0,r*(.338-i*.116-p*.198),rr,'white',r*.016,.43,s,s+3.42,.19)
   }
  }
- glow(c,0,0,r*.401,color);c.restore()
+ glow(c,0,0,r*.31,color,.36);c.restore()
 }
 // A projected crest follows the duelist's feet, beneath the model on both
 // backends. Its outer petals open during the wind-up of the selected move.
@@ -116,7 +120,7 @@ function petalSeal(S,m,t,p){
  const c=S.floor,color=tint[m.b.element]||'#ffcb56';
  const {x,y}=S.point(m.m.position,-m.m.position.y);
  const time=S.reduced?0:t,charge=S.cast&&!S.reduced?sin(PI*sat(p/.68)):0;
- const r=Math.min(S.w*.446,S.size*(.47+charge*.047));
+ const r=Math.min(S.w*.446,S.size*(.47+charge*.047),(S.h-y-1)/.213);
  if(!(r>0))return;
  c.save();c.translate(x,y);c.scale(1,.208);c.globalCompositeOperation='lighter';
  c.globalAlpha=.72+charge*.24;
@@ -198,9 +202,9 @@ export function effects(S,now,t,p,floorOnly=false){
   signature(targetLayer,S,q,t,p,r,a,b);
   if(!inspecting&&melee.has(q.pose)&&p>.31&&p<.72){
    let x=sat((p-.31)/.41),n=Math.sin(x*PI),sp=q.actor.b.species;
-   c.save();c.globalAlpha=n*.75;
+   c.save();c.globalAlpha=n*.64;c.globalCompositeOperation='source-over';
    if(['cat','wolf','panther','lynx','tiger'].includes(sp)){
-    for(let i=0;i<3;i++)slash(c,b.x+(i-1)*r*.12,b.y+(i-1)*r*.08,r*.31,x,color,-.83+i*.13)
+    slash(c,b.x,b.y+r*.066,r*.397,x,color,-.83)
    }else if(['bear','turtle','rhino','boar'].includes(sp)){
     arc(c,b.x,b.y+r*.42,r*(.27+.54*x),color,Math.max(1,4*(1-x)),.29);
     rays(c,b.x,b.y+r*.32,r*.72,12,'#ffd7a0',x,.5)
@@ -225,15 +229,29 @@ export function effects(S,now,t,p,floorOnly=false){
   }
   if(p>.355){
    let d=sat((p-.355)/.609);
-   if(melee.has(q.pose)&&!inspecting){c.save();c.globalAlpha=Math.sin(d*PI);slash(c,b.x,b.y,r*.512,d,color,q.actor.u?.side?.625:-.63);c.restore()}
-   for(let m of q.targets){let u=S.point(m.m.position,1.12);
-    if(heal||shield)stamp(targetLayer,u.x,u.y,r*pwr,color,d,q.skill.type);
-    else if(q.index!==0||q.pose==='spark')impact(targetLayer,u.x,u.y,r*pwr,q.element,t,d,q.ult)
+   if(melee.has(q.pose)&&!inspecting&&!S.reduced){
+    c.save();c.globalAlpha=Math.sin(d*PI)*.74;c.globalCompositeOperation='source-over';
+    slash(c,b.x,b.y+r*.028,r*.475,d,color,q.actor.u?.side?.625:-.63);c.restore()
+   }
+   const area=q.targets.length>1;
+   for(let [i,m] of q.targets.entries()){
+    let u=S.point(m.m.position,1.12);
+    if(heal||shield)stamp(targetLayer,u.x,u.y,r*pwr*(area?.81:1),color,d,q.skill.type);
+    else if(S.reduced)arc(targetLayer,u.x,u.y+r*.25,r*.28,color,1.6,.38);
+    else if(q.index!==0||q.pose==='spark'){
+     // Keep the head above the strike. Neighbouring columns have slightly
+     // different tongues of flame but the same gameplay contact frame.
+     const offset=inspecting?0:area?.173:.119;
+     const radius=inspecting?1:area?.68:.84;
+     impact(targetLayer,u.x,u.y+r*offset,r*pwr*radius,q.element,t+i*.137,d,q.ult)
+    }
    }
   }
  }
  for(let ev of S.hits){let a=S.point(ev.r.base,1.192);const u=sat((now-ev.start)/ev.duration);
-  stamp(c,a.x,a.y,r,ev.color,u,ev.type);
+  c.save();c.globalCompositeOperation='source-over';
+  stamp(c,a.x,a.y,r*(ev.type==='damage'?.78:1),ev.color,u,ev.type);
+  c.restore();
   if(!S.reduced)fracture(c,a,r,ev,u)}
  c.restore()
 }

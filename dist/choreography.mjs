@@ -295,7 +295,7 @@ export function animateLead(r,t,{pose='idle',phase:p=0,active=false,travel=0,stu
  if(grip){
   grip.quaternion.copy(arms[0].quaternion).multiply(hands[0].quaternion).invert();
   grip.rotateY(id===1?-.639+.37*block+.394*release:-.155);
-  grip.rotateZ(id===2?.147+.311*release+.034*sway:-.063-.124*drive-.229*step);
+  grip.rotateZ(id===2?.332+.175*release+.034*sway:-.063-.124*drive-.229*step);
   grip.rotateX(-lean*.76+.087+.291*draw);
  }
  // Clear the returning wrist and the whole length of the right-hand blade.

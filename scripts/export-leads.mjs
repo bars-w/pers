@@ -185,4 +185,5 @@ function encode(b){
  writeFileSync(new URL(hero+'.glb',folder),glb);
  console.log({hero,joints:bones.length,vertices:verts.length/3,triangles:faces.reduce((n,f)=>n+f.length/3,0),clips:json.animations.length,bytes:glb.length});
 }
-for(const b of ROSTER)encode(b);
+const targets=process.argv.slice(2).map(Number);
+for(const b of ROSTER)if(!targets.length||targets.includes(b.id))encode(b);

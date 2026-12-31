@@ -11,6 +11,23 @@ export function reach(id,pose,target,facing){
  return rangeToTarget[frameFor(id)]+shield;
 }
 export const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+// A head-on hit down a column used to hide the defender behind the attacker.
+// Approach from the inside of the board and keep the weapon's reach unchanged.
+export function approach(actor,target,pose,portrait){
+ const direction=target.base.clone().sub(actor.base);
+ const distance=direction.length();
+ direction.normalize();
+ if(portrait&&Math.abs(direction.x)<.56){
+  const sign=Math.abs(target.base.x)>2||Math.abs(direction.x)<.13?
+   Math.sign(target.base.x)||1:Math.sign(direction.x);
+  direction.x=.56*sign;
+  direction.z=Math.sign(direction.z)*Math.sqrt(1-direction.x**2);
+ }
+ const facing=-direction.x*Math.sin(target.rot)-direction.z*Math.cos(target.rot);
+ const stop=reach(actor.b.id,pose,target.b.id,facing)*(.68*actor.fit+.32*target.fit);
+ const position=target.base.clone().addScaledVector(direction,-Math.min(distance,stop));
+ return {position,direction,facing};
+}
 export function stride(id,pose,p){
  id=frameFor(id);
  const jump=pose==='pounce'||pose==='slam';
