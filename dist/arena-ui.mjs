@@ -33,7 +33,7 @@ const timedRound=()=>online||drill<0&&timedTraining;
 let selected=null,kind=null,transform=false,orders=[],history=[],cpu,deadline=0,locked=true;
 let activity=0,animating=false,paused=0,offset=0,polling=false,busy=false,warning='',attempt=null;
 function readStorage(key){try{return localStorage.getItem(key)||''}catch{return ''}}
-let token=readStorage('arenaToken'),currentId='',roundKey='',lastReplay=false;
+let token=readStorage('arenaToken'),currentId='',roundKey='',lastReplay=false,queuedRequest;
 const now=()=>Date.now()+offset;
 const name=id=>T.hero(b.units[id]).name;
 const outcome=n=>n===side?'Победа!':n===2?'Ничья':n===3?'Матч отменён':'Поражение';
@@ -461,8 +461,10 @@ function rules(){
 }
 let profileEnabled=false;
 async function request(cmd,extra={}){
+ const current=match&&match.id===(extra.match??currentId);
+ const revision=cmd==='status'&&current&&!warning?match.revision:undefined;
  const response=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-  body:JSON.stringify({cmd,match:currentId,seen:history.length,...extra}),signal:AbortSignal.timeout(6000)});
+  body:JSON.stringify({cmd,wire:2,match:currentId,seen:current?history.length:undefined,revision,...extra}),signal:AbortSignal.timeout(6000)});
  const result=await response.json();
  if(result.error)throw Error(result.error);
  return result;
@@ -472,16 +474,17 @@ async function login(recover){
  token=localStorage.arenaToken=r.token;localStorage.arenaRecovery=r.code;
 }
 async function send(cmd,extra={}){
+ if(cmd==='submit'&&(extra!==attempt||extra.match!==currentId||extra.round!==b.round||locked))return;
  if(busy){
-  if(cmd!=='status')setTimeout(()=>send(cmd,extra),120);
+  if(cmd!=='status'&&(!queuedRequest||cmd==='leave'||cmd==='cancel'))queuedRequest={cmd,extra,id:currentId};
   return;
  }
  busy=true;
  try{
   let res=await request(cmd,extra);
+  if(res.same){offset=res.now-Date.now();return}
   if(res.match&&!res.match.ready&&!res.match.end)
    res=await request('ready',{match:res.match.id});
-  busy=false;
   if(cmd==='cancel'&&!res.match||cmd==='leave'){location.replace('./');return}
   profile=res.profile;profileEnabled=res.ranked;
   queue=res.queue;offset=res.now-Date.now();
@@ -502,6 +505,7 @@ async function send(cmd,extra={}){
   if(warning.startsWith('Связь'))warning='';
   const previous=match;
   roundKey=key;match=m;deadline=m.deadline;b=m.state;side=m.side;
+  if(previous?.id!==m.id)history=[];
   if(m.replay)history=m.replay;
   else if(m.last&&history.length<m.rounds)history.push(m.last);
   locked=!m.playing||!!m.own||!!m.end;
@@ -509,7 +513,6 @@ async function send(cmd,extra={}){
   if(previous?.id===m.id&&previous.rounds<m.rounds&&m.last&&!document.hidden)animate([m.last]);
   else draw();
  }catch(e){
-  busy=false;
   warning=/^[А-Я]/.test(e.message)?e.message:'Связь прервана. Повторяем подключение…';
   if(!polling||warning==='Нужен вход'||warning==='Матч недоступен'){
    polling=false;
@@ -517,9 +520,13 @@ async function send(cmd,extra={}){
   }else{
    $('#hint').textContent=warning;
    if(cmd==='submit'&&!warning.startsWith('Связь'))attempt=null;
-   if(cmd==='submit'&&attempt&&warning.startsWith('Связь'))setTimeout(()=>{if(attempt&&!locked)send('submit',attempt)},1000);
+   if(cmd==='submit'&&attempt&&warning.startsWith('Связь'))setTimeout(()=>send('submit',extra),1000);
   }
- }finally{busy=false}
+ }finally{
+  busy=false;
+  const next=queuedRequest;queuedRequest=null;
+  if(next&&next.id===currentId)queueMicrotask(()=>send(next.cmd,next.extra));
+ }
 }
 async function boot(){
  draw();

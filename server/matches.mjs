@@ -16,6 +16,16 @@ const active=m=>!m.end;
 const isReady=m=>m.ready.every(Boolean);
 const waits=(m,i)=>m.state.units.some(u=>u.side===i&&free(m.state,u));
 const RATING_START=1000;
+const queuedFor=q=>q.invite?300000:5000;
+// Keep only the next server-side transition in the index. A client polling an
+// unrelated game should never deserialize this one's combat log.
+function nextWake(m){
+ if(m.end)return null;
+ if(!isReady(m))return m.deadline;
+ if(m.pending.every(Boolean))return m.start;
+ if(!m.ids[1]&&!m.pending[1])return Math.min(m.deadline,m.botAt);
+ return m.deadline;
+}
 
 // One process owns the clock and serializes all changes in SQLite transactions.
 export class Matches{
@@ -25,10 +35,19 @@ export class Matches{
   this.db.exec(`PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY,token TEXT UNIQUE,recovery TEXT UNIQUE,data TEXT);
     CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY,closed INTEGER,data TEXT);
-    CREATE INDEX IF NOT EXISTS pending ON matches(closed);
     CREATE TABLE IF NOT EXISTS queue(id TEXT PRIMARY KEY,invite TEXT UNIQUE,data TEXT);
     CREATE TABLE IF NOT EXISTS ledger(match TEXT,account TEXT,opponent TEXT,season INTEGER,at INTEGER,delta INTEGER,medals INTEGER,rated INTEGER,PRIMARY KEY(match,account));`);
   this.atomic(()=>{
+   // Additive migration from v21. The startup pass below also reschedules
+   // interrupted games on databases created before these columns existed.
+   for(const table of ['matches','queue']){
+    if(!this.sql('PRAGMA table_info('+table+')').all().some(c=>c.name==='due'))
+     this.db.exec('ALTER TABLE '+table+' ADD COLUMN due INTEGER');
+   }
+   this.db.exec('CREATE INDEX IF NOT EXISTS nextGame ON matches(closed,due);DROP INDEX IF EXISTS pending;'+
+    'CREATE INDEX IF NOT EXISTS nextQueue ON queue(due);'+
+    'CREATE INDEX IF NOT EXISTS daily ON ledger(account,at);'+
+    'CREATE INDEX IF NOT EXISTS repeatPair ON ledger(account,opponent,at) WHERE rated=1;');
    const now=clock();
    this.sql('DELETE FROM queue').run();
    this.sql('DELETE FROM matches WHERE closed>0 AND closed<?').run(now-30*DAY);
@@ -50,7 +69,7 @@ export class Matches{
   return row&&JSON.parse(row.data);
  }
  live(){return this.sql('SELECT data FROM matches WHERE closed=0').all().map(row=>JSON.parse(row.data))}
- save(m){this.sql('INSERT OR REPLACE INTO matches VALUES(?,?,?)').run(m.id,m.end?.at||0,JSON.stringify(m))}
+ save(m){this.sql('INSERT OR REPLACE INTO matches(id,closed,data,due) VALUES(?,?,?,?)').run(m.id,m.end?.at||0,JSON.stringify(m),nextWake(m))}
  update(p){this.sql('UPDATE profiles SET data=? WHERE id=?').run(JSON.stringify(p),p.id)}
  profile(id){
   const p=this.get('profiles',id);
@@ -75,7 +94,7 @@ export class Matches{
  }
  queue(p,invite=null,since=this.clock()){
   const q={id:p.id,level:level(p),power:power(p.team),team:p.team,since,invite};
-  this.sql('INSERT INTO queue VALUES(?,?,?)').run(p.id,invite,JSON.stringify(q));
+  this.sql('INSERT INTO queue(id,invite,data,due) VALUES(?,?,?,?)').run(p.id,invite,JSON.stringify(q),since+queuedFor(q));
  }
  cancel(id){this.sql('DELETE FROM queue WHERE id=?').run(id)}
  pair(p,q,mode){
@@ -162,30 +181,29 @@ export class Matches{
   else this.begin(m,4000);
  }
  tick(){
+  const now=this.clock();
+  if(this.purgeAt>now&&!this.sql('SELECT 1 FROM queue WHERE due<=? LIMIT 1').get(now)&&
+    !this.sql('SELECT 1 FROM matches WHERE closed=0 AND due<=? LIMIT 1').get(now))return;
   this.atomic(()=>{
-   const now=this.clock();
    if(!this.purgeAt||now>=this.purgeAt){
     this.sql('DELETE FROM matches WHERE closed>0 AND closed<?').run(now-30*DAY);
     this.purgeAt=now+DAY;
    }
-   for(const {data} of this.sql('SELECT data FROM queue').all()){
+   for(const {data} of this.sql('SELECT data FROM queue WHERE due<=?').all(now)){
     const q=JSON.parse(data);
-    if(now-q.since>=(q.invite?300000:5000)){
-     if(q.invite)this.cancel(q.id);
-     else this.pair(this.profile(q.id),null,'bot');
-    }
+    if(q.invite)this.cancel(q.id);
+    else this.pair(this.profile(q.id),null,'bot');
    }
-   for(const m of this.live()){
-    if(now>=m.deadline||isReady(m)&&now>=m.start&&(m.pending.every(Boolean)||!m.ids[1]&&!m.pending[1]&&now>=m.botAt)){
-     this.step(m);this.save(m);
-    }
+   for(const {data} of this.sql('SELECT data FROM matches WHERE closed=0 AND due<=?').all(now)){
+    const m=JSON.parse(data);
+    this.step(m);this.save(m);
    }
   });
  }
- view(p,matchId,seen){
+ view(p,matchId,client={}){
   const now=this.clock(),queue=this.get('queue',p.id);
   const out={now,profile:{team:p.team,level:level(p),rating:p.rating,medals:p.medals,history:p.history.filter(h=>now-h.at<30*DAY),season:p.season},ranked:this.ranked};
-  if(queue)out.queue={invite:queue.invite,until:queue.since+(queue.invite?300000:5000)};
+  if(queue)out.queue={invite:queue.invite,until:queue.since+queuedFor(queue)};
   const id=matchId||p.current;
   if(!id)return out;
   const m=this.get('matches',id);
@@ -194,7 +212,15 @@ export class Matches{
   out.match={id,side,mode:m.mode,state:m.state,start:m.start,deadline:m.deadline,end:m.end,
    ready:m.ready[side],playing:isReady(m),levels:m.levels,miss:m.miss[side],style:m.mode==='bot'?m.style:null,
    own:m.pending[side],wants:m.rematch.includes(side)&&now-m.end.at<90000,last:m.history.at(-1),rounds:m.history.length};
-  if(m.end||seen!==m.history.length)out.match.replay=m.history;
+  const seen=client.match===id?client.seen:undefined;
+  if(client.wire===2){
+   const v=out.match;
+   // The revision is deliberately independent of the opponent's pending orders.
+   v.revision=[side,v.rounds,+v.ready,+v.playing,+!!v.own,+!!v.end,+v.wants,v.deadline].join('.');
+   if(client.cmd==='status'&&seen===v.rounds&&client.revision===v.revision)return {now,same:true};
+   if(seen===v.rounds)delete v.last;
+   else if(seen!==v.rounds-1||!v.rounds)v.replay=m.history;
+  }else if(m.end||seen!==m.history.length)out.match.replay=m.history;
   if(m.end)out.match.seed=m.seed;
   return out;
  }
@@ -206,7 +232,7 @@ export class Matches{
    check(id,'Нужен вход');
    let p=this.profile(id);
    const queued=this.get('queue',id);
-   if(x.cmd==='status')return this.view(p,p.current||(!queued&&x.match||null),x.match===p.current?x.seen:undefined);
+   if(x.cmd==='status')return this.view(p,p.current||(!queued&&x.match||null),x);
    if(x.cmd==='cancel'){
     if(queued)this.cancel(id);
     return this.view(p);
@@ -252,7 +278,7 @@ export class Matches{
     const payload=JSON.stringify([x.round,x.version,x.orders]);
     if(old){
      check(old===payload,'Операция изменена');
-     return this.view(p,m.id);
+     return this.view(p,p.current||m.id,x);
     }
     check(active(m)&&isReady(m)&&this.clock()>=m.start&&this.clock()<m.deadline&&
      x.version===VERSION&&x.round===m.state.round&&!m.pending[i],'Раунд уже закрыт');
@@ -272,7 +298,7 @@ export class Matches{
    }else throw Error('Неизвестная команда');
    this.save(m);
    p=this.profile(id);
-   return this.view(p,p.current||m.id);
+   return this.view(p,p.current||m.id,x);
   });
  }
 }
