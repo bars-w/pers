@@ -20,13 +20,13 @@ strong,b{color:var(--gold)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 [hidden]{display:none!important}
 main{width:min(100%,600px);margin:auto;height:100vh;height:100dvh;min-height:500px;display:grid;grid-template-rows:minmax(0,1fr) clamp(236px,33dvh,306px);box-shadow:0 10px 40px #07071afa}
-#field{min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr);position:relative;isolation:isolate;overflow:hidden;container-type:size}
+#field{min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);position:relative;isolation:isolate;overflow:hidden;container-type:size}
 #field:before,#field:after{content:'';position:absolute;inset:0;z-index:-1}
 #field:before{background:var(--picture,none) var(--crop,center/cover)}
 body:is([data-field="1"],[data-field="3"],[data-field="4"],[data-field="5"]) #field:before{inset:auto;top:50%;left:50%;translate:-50% -50%;width:max(100cqw,100cqh);aspect-ratio:1}
 #field:after{background:linear-gradient(180deg,var(--sky),transparent 40%,var(--haze)),radial-gradient(ellipse,#3109240a,#1b123861 118%)}
 header,.line{display:flex;align-items:center;gap:6px}
-header{padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 7px max(8px,env(safe-area-inset-left));background:var(--glass);box-shadow:0 2px var(--field),0 3px 9px #23113196;font-size:14px;z-index:5}
+header{min-width:0;padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 7px max(8px,env(safe-area-inset-left));background:var(--glass);box-shadow:0 2px var(--field),0 3px 9px #23113196;font-size:14px;z-index:5}
 #mode{flex:1;min-width:0;text-align:left;background:none;border:none;padding:0;box-shadow:none;border-radius:4px;line-height:1.2}
 #mode:disabled{opacity:1}#mode:enabled strong:after{content:" ⌄"}
 #mode strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -102,7 +102,7 @@ header button{min-height:39px;padding:4px 9px}
 .line{font-size:16px;justify-content:space-between}
 #title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #clock{font-variant-numeric:tabular-nums;color:var(--jade);white-space:nowrap}
-#form{padding:1px 9px;font-size:13px;background:#9e3728;border-color:#ffc948}
+#form{min-height:36px;padding:1px 9px;font-size:13px;background:#9e3728;border-color:#ffc948}
 .bar{border-radius:5px;background:#120d24;overflow:hidden;flex:none}
 .bar i{display:block;height:3px;background:var(--jade)}
 #hint{font-size:13px;color:#fff0e4;line-height:1.2;height:2.4em;flex:none;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -166,7 +166,7 @@ dialog summary{min-height:36px;padding:7px 0;color:var(--gold);cursor:pointer}
  #hint{font-size:12px}
  .line{font-size:14px}
 }
-@media(max-width:365px){
+@media(max-width:365px),(orientation:landscape) and (max-width:620px){
  header{gap:4px}
  header small{font-size:10px}
  header button{padding:4px 6px;font-size:12px}
@@ -177,7 +177,7 @@ dialog summary{min-height:36px;padding:7px 0;color:var(--gold);cursor:pointer}
 }
 @media(max-width:799px),(orientation:landscape) and (max-height:560px){
  #actions:has(.move:nth-child(9)){grid-template-columns:repeat(5,minmax(0,1fr))}
- #actions:has(.move:nth-child(9)) .move{font-size:clamp(10px,2.7vw,13px);overflow-wrap:anywhere}
+ #actions:has(.move:nth-child(9)) button.move{font-size:clamp(10px,2.7vw,13px)}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important}.impact:before{display:none}}
 /* Practice and post-match analysis */
@@ -245,3 +245,35 @@ dialog .carry input{width:20px;min-height:20px;flex-shrink:0;accent-color:#edb56
 .advice-order{display:flex;align-items:center;gap:12px;padding:8px 10px;margin-bottom:6px;border:1px solid #d69d64;border-radius:12px;background:#1f122d}
 .advice-order span{font-size:14px;line-height:1.25;color:#ffe2a6}
 .advice-order img{width:42px;aspect-ratio:1;border-radius:11px}
+/* Label length follows actual button width, including the tenth action on the beacon. */
+.short-move{display:none}
+#actions button.move>span{white-space:nowrap;line-height:1.04}
+@container(max-width:78px){
+ .long-move{display:none}
+ .short-move{display:inline}
+}
+@container(max-width:62px){
+ #actions button.move>span{font-size:10px}
+ #actions .move small:not(:empty){font-size:9px;top:0;right:0;padding:1px 2px}
+ #actions .move:has(small:not(:empty)) .paint{translate:-18% 0}
+}
+@container(max-height:44px){
+ #actions .paint{height:min(53cqh,44cqw)}
+ #actions .tactic-glyph{font-size:min(49cqh,37cqw)}
+ #actions .move:has(small:not(:empty)) .paint{translate:-24% 0}
+ #actions .move small:not(:empty){top:0;right:0;padding:1px 2px}
+}
+@media(max-height:660px){
+ #form{min-height:30px}
+}
+@media(orientation:landscape) and (max-height:560px){
+ #actions:has(button.move:nth-child(9)){grid-template-columns:repeat(4,minmax(0,1fr))}
+ #actions:has(button.move:nth-child(9)) button.move{font-size:11px}
+ #actions button.move:nth-child(9):last-child{grid-column:span 4}
+ #actions button.move:nth-child(n+9):not(:nth-child(9):last-child){grid-column:span 2}
+}
+@media(orientation:landscape) and (max-height:560px) and (max-width:710px){
+ main{grid-template-columns:minmax(0,1.18fr) minmax(0,1fr)}
+ #orders button{min-width:0;font-size:11px}
+ #orders small{font-size:10px}
+}

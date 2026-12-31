@@ -23,6 +23,9 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const flag=(text,cls)=>text?'<span class="'+cls+'">'+text+'</span>':'';
 const fieldName=['','Лава','Цветок','Гроза','Стена','Маяк'];
 const short=['Удар','Навык','Резонанс','Ульта'];
+const narrowMove={'Контратака':'Ответ','Перехват':'Блок','Манёвр':'Шаг','Спасение':'Помощь',
+ 'Лечение':'Лечить','По всем':'Всем','По зоне':'Зона','Защита':'Щит','Атака':'Удар'};
+const moveCaption=text=>narrowMove[text]?'<span class="long-move">'+text+'</span><span class="short-move">'+narrowMove[text]+'</span>':'<span>'+text+'</span>';
 const icons={shift:'⇄',guard:'◈',riposte:'↶',take:'⚑',block:'⬡',burst:'✦'};
 const mode=params.get('play')||'find';
 let b=T.create([team,team]),side=0,style=0,online=false,match=null,profile,queue;
@@ -250,12 +253,13 @@ function render(){
    const desc=s?['Атака',({stun:'Стан',damage:'Выпад',heal:'Лечение',shield:'Барьер'})[s.type],({aoe:'По всем',drain:'Отток',teamheal:'Помощь'})[s.type],s.type==='aoe'?'По зоне':'Спасение'][k]:T.names[k];
    const cost=s?s.cost+' ϟ':k==='burst'?b.gauge[side]+'%':icons[k];
    const picture=s||k==='guard'||k==='burst'?skillMark(h,k):'<i class="tactic-glyph">'+icons[k]+'</i>';
-   return '<button class="move '+(k===kind?'picked':'')+'" style="--tone:'+(s?h.e.color:'#bf9dd7')+'" data-key="'+k+'" aria-pressed="'+(k===kind)+'" title="'+T.label(u,k)+'" '+(available?'':'disabled')+'>'+picture+'<span>'+desc+'</span><small>'+(s||k==='burst'?cost:'')+'</small></button>';
+   const label=T.label(u,k);
+   return '<button class="move '+(k===kind?'picked':'')+'" style="--tone:'+(s?h.e.color:'#bf9dd7')+'" data-key="'+k+'" aria-pressed="'+(k===kind)+'" aria-label="'+label+(s?' · энергия '+s.cost:'')+'" title="'+label+'" '+(available?'':'disabled')+'>'+picture+moveCaption(desc)+'<small>'+(s||k==='burst'?cost:'')+'</small></button>';
   }).join('');
  }else actions.innerHTML=row(orders.length?orders.map(summary).join('<br>'):'Выберите бойца на поле');
  footer.innerHTML=[0,1].map(i=>{
   const o=orders[i];
-  return o?button('undo'+i,name(o.a)+' ×<small>'+ (typeof o.k==='number'?short[o.k]:T.names[o.k])+'</small>'):
+  return o?button('undo'+i,name(o.a)+' ×<small>'+ (typeof o.k==='number'?short[o.k]:o.k==='riposte'?'Ответ':T.names[o.k])+'</small>'):
     button('slot'+i,i>=limit()?'—':'＋ Приказ '+(i+1),'',i>=limit());
  }).join('')+button('confirm','Ход ›','gold',!orders.length||!!attempt);
 }
