@@ -8,11 +8,12 @@ import {academy,drills,solved,lessonHint} from './challenges.mjs';
 import * as Practice from './practice.mjs';
 import * as Guide from './practice-ui.mjs';
 import {periodFor} from './cast.mjs';
-import {SoundEffects} from './sfx.mjs';
+import {SoundEffects,musicOn} from './sfx.mjs';
 
 const $=sel=>document.querySelector(sel);
 const popup=$('#popup'),params=new URLSearchParams(location.search);
 const save=load(),fx=new SoundEffects(),team=save.team;
+fx.soundtrack('battle');
 const view=new DuelView($('#map'),save);
 let fast=false;
 const button=(act,text,cls='',disabled=false)=>'<button data-cmd="'+act+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+text+'</button>';
@@ -51,16 +52,24 @@ function show(title,html){
  popup.scrollTop=0;
  localPause();
 }
+let interrupted=false;
 function localPause(){
- fx.configure(save.settings,document.hidden);
- view.pause(document.hidden||!online&&popup.open);
+ const hidden=document.hidden||interrupted;
+ fx.configure(save.settings,hidden);
+ view.pause(hidden||!online&&popup.open);
  if(online){paused=0;return}
- if(document.hidden||popup.open){if(!paused)paused=Date.now()}
+ if(hidden||popup.open){if(!paused)paused=Date.now()}
  else if(paused){deadline+=Date.now()-paused;paused=0}
 }
 document.addEventListener('visibilitychange',localPause);
 window.addEventListener('pagehide',()=>fx.configure(save.settings,true));
 window.addEventListener('pageshow',localPause);
+window.addEventListener('beast:pause',()=>{interrupted=true;localPause()});
+window.addEventListener('beast:resume',()=>{interrupted=false;localPause()});
+window.addEventListener('beast:back',event=>{
+ event.preventDefault();
+ if(popup.open)popup.close();else $('#leave').click();
+});
 popup.addEventListener('close',localPause);
 localPause();
 
@@ -303,7 +312,7 @@ function journal(){
 // skipping a replay never dispatch actions or change the shared rules.
 async function waitBeat(fraction,seq){
  while(seq===activity){
-  if(online&&document.hidden)return true;
+  if(online&&(document.hidden||interrupted))return true;
   const action=view.action;
   const left=action.start+fraction*action.duration-performance.now();
   if(!paused&&left<=0)return true;
@@ -414,7 +423,9 @@ function profileMenu(){
   (online?'<p>Уровень '+profile.level+' · '+(profileEnabled?'Пилот · рейтинг '+profile.rating+' · Медали '+profile.medals:'Без рейтинга')+'</p>':'')+
   (!online&&drill<0&&!ended()?button('timer',timedTraining?'Убрать таймер':'Включить таймер · 15 с'):'')+
   (history.length&&!online?button('rewind','Переиграть последний раунд'):'')+
-  button('rules','Все правила и связки')+button('graphics','Графика и FPS')+links+
+  button('rules','Все правила и связки')+button('graphics','Графика и FPS')+
+  button('audio','Звук · '+(save.settings.sound?'вкл':'выкл'))+
+  button('music','Музыка · '+(musicOn(save.settings)?'вкл':'выкл'),'',!save.settings.sound)+links+
   (!online?'<h3>Двое против троих</h3>'+drills.slice(0,2).map((d,i)=>button('drill'+i,d.name)+(drill===i?button('counter',counter?'Вернуть первый ход ИИ':'Сыграть против ответа ИИ'):'')).join(''):'')+
   (token?button('profile','Сетевой профиль'):'')+button('exit','Завершить и выйти'));
  localPause();
@@ -588,6 +599,22 @@ document.addEventListener('click',async e=>{
  }
  if(cmd==='more'&&online&&!profile)return account();
  if(cmd==='more')return profileMenu();
+ if(cmd==='audio'||cmd==='music'){
+  const s=save.settings;
+  if(cmd==='audio'){
+   s.sound=!s.sound;if(s.sound&&!s.volume)s.volume=65;
+  }else{
+   s.music=!musicOn(s);if(s.music&&!s.musicVolume)s.musicVolume=32;
+  }
+  try{
+   const latest=load();
+   for(const k of ['sound','music','volume','musicVolume'])latest.settings[k]=s[k];
+   store(latest);
+  }catch{warning='Звук изменён до закрытия страницы.'}
+  localPause();fx.play('tap');
+  const top=popup.scrollTop;profileMenu();popup.scrollTop=top;
+  popup.querySelector('[data-cmd="'+cmd+'"]').focus({preventScroll:true});return;
+ }
  if(cmd==='rules')return rules();
  if(cmd==='profile')return account();
  if(cmd==='restore'){

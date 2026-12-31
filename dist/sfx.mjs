@@ -53,15 +53,31 @@ export function impactCues(result){
  return names;
 }
 
+export function musicOn(s){
+ return s.music??!globalThis.navigator?.connection?.saveData;
+}
 export class SoundEffects{
  constructor(){
   this.active=new Set();
   this.buffers=new Map();
   this.volume=0;
+  this.scene='city';this.music=0;
+ }
+ soundtrack(scene=this.scene){
+  this.scene=scene;
+  if(!this.ctx||!this.volume||!this.unlocked)return;
+  if(this.score)return this.score.mix(scene,this.music);
+  if(!this.music||this.loading)return;
+  this.loading=import('./score.mjs').then(({Score})=>{
+   this.score=new Score(this.ctx,this.master);
+   this.soundtrack();
+  }).catch(()=>{});
  }
  configure(settings,paused){
   const level=settings.sound&&!paused?settings.volume/100:0;
-  if(this.volume===level)return;
+  const music=musicOn(settings)?(settings.musicVolume??32)/100:0;
+  if(this.volume===level&&this.music===music)return;
+  this.music=music;
   this.volume=level;
   if(!this.ctx)return;
   this.master.gain.setTargetAtTime(level,this.ctx.currentTime,.008);
@@ -69,7 +85,10 @@ export class SoundEffects{
    for(const node of this.active){node.stop();node.disconnect();}
    this.active.clear();
    this.ctx.suspend().catch(()=>{});
-  }else this.ctx.resume().catch(()=>{});
+  }else{
+   this.ctx.resume().catch(()=>{});
+   this.soundtrack();
+  }
  }
  play(name){
   if(!this.volume||!Object.hasOwn(cues,name))return;
@@ -83,6 +102,8 @@ export class SoundEffects{
    }
    const ctx=this.ctx;
    if(ctx.state!=='running')ctx.resume().catch(()=>{});
+   if(!this.unlocked&&(globalThis.navigator?.userActivation?.hasBeenActive??true))this.unlocked=true;
+   if(!this.score?.track)this.soundtrack();
    if(!this.buffers.has(name)){
     const pcm=renderCue(name,ctx.sampleRate);
     const buffer=ctx.createBuffer(1,pcm.length,ctx.sampleRate);

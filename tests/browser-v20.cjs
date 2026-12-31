@@ -29,6 +29,7 @@ const assert=require('node:assert/strict');
     return connect.apply(this,args);
    };
    AudioBufferSourceNode.prototype.start=function(...args){
+    if(this.loop)return start.apply(this,args); // Music has its own integration test.
     const pcm=this.buffer.getChannelData(0);
     sounds.push([pcm.length,pcm[43],pcm[251]]);
     window.activeNodes.add(this);

@@ -491,7 +491,7 @@
 
 /* Sound preferences and short samples share the settings dialog. */
 .audio-panel h3{margin:0;color:#ffe4b2}
-.audio-panel [data-act=sound]{min-width:72px;min-height:40px}
+.audio-panel :is([data-act=sound],[data-act=music]){min-width:72px;min-height:40px}
 .audio-panel label{display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin:10px 0 0}
 .audio-panel output{color:#ffdc89;font-variant-numeric:tabular-nums}
 .audio-panel input{accent-color:#ffc75a;width:100%;margin:0;height:40px;cursor:pointer}

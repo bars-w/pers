@@ -84,6 +84,8 @@ export function normalizeState(raw,now=Date.now()){
  s.settings.sound=s.settings.sound!==false;
  s.academy=Number.isSafeInteger(s.academy)&&s.academy>=0?s.academy&511:0;
  s.settings.volume=Number.isFinite(s.settings.volume)?clamp(Math.round(s.settings.volume),0,100):65;
+ s.settings.musicVolume=Number.isFinite(s.settings.musicVolume)?clamp(Math.round(s.settings.musicVolume),0,100):32;
+ if(typeof s.settings.music!=='boolean')delete s.settings.music;
  for(let [id,o] of Object.entries(raw.owned)){if(!getBeast(id)||!o)continue;let clean={...unitDefault(),...o};clean.level=clamp(Math.floor(Number(o.level)||1),1,15);clean.stars=clamp(Math.floor(Number(o.stars)||0),0,5);clean.ranks=Array.from({length:4},(_,i)=>clamp(Math.floor(Number(o.ranks?.[i])||1),1,5));clean.sockets=Array.from({length:3},(_,i)=>!!o.sockets?.[i]);clean.runes=Array.from({length:3},(_,i)=>typeof o.runes?.[i]==='string'?o.runes[i]:null);clean.talents=Array.from({length:3},(_,i)=>[0,1].includes(o.talents?.[i])?o.talents[i]:null);s.owned[id]=clean;if(old)s.cardBook[id]=Math.max(24,Number(o.shards)||0);}
  for(let k of [...moneyKeys,'xp','stage','wins','battles','trophies','peakTrophies'])s[k]=Math.max(k==='stage'?1:0,Math.floor(Number(s[k])||0));
  s.peakTrophies=Math.max(s.peakTrophies,s.trophies);s.team=s.team.map(Number);s.wildcards=Array.from({length:4},(_,i)=>Math.max(0,Math.floor(Number(s.wildcards[i])||0)));

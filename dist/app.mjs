@@ -1,6 +1,6 @@
 import {City} from './city.mjs';
 import {showGraphics} from './graphics.mjs';
-import {SoundEffects,impactCues} from './sfx.mjs';
+import {SoundEffects,impactCues,musicOn} from './sfx.mjs';
 import {eventLabels,eventText,eventColor,accent,shimmer,turnPage,treasure,stopAccents} from './feedback.mjs';
 import * as Star from './starlight.mjs';
 import * as Fest from './festival-ui.mjs';
@@ -86,6 +86,7 @@ async function skyModel(host,b,style){
  }finally{if(active())loading(host,false)}
 }
 function openScreen(name,force=false){if(screen==='battle'&&!force){modal('Покинуть бой?','<p>Текущий бой будет завершён поражением. Прогресс сохранится.</p><div class="stack"><button class="btn warn full" data-act="retreat" data-navto="'+name+'">Покинуть арену</button><button class="btn full" data-act="close">Продолжить бой</button></div>',true);return;}stageEpoch++;if(name!=='home'){city?.dispose();city=null}if(stage){stage.dispose();stage=null;stageHost=null;}screen=name;$('#app').dataset.page=name;document.getElementById(name).scrollTop=0;$$('.screen').forEach(e=>e.classList.toggle('active',e.id===name));
+ effects.soundtrack(name==='battle'?'battle':'city');
  stopAccents();
  const tab=({keeper:'collection',forge:'collection',choice:'collection',fund:'shop',offers:'shop',
    sky:'home',pass:'home',progress:'home',quests:'home',vault:'home',events:'home',trial:'home',eventpass:'home'})[name]||name;
@@ -387,15 +388,20 @@ function starAction(a,el){
 }
 function chestModal(res){sound('reward');modalType='chest';modal('Капсула открыта!','<div class="chest-reveal" style="--rarity-glow:'+bInfo(res.b).color+'"><div class="eyebrow" style="color:'+bInfo(res.b).color+'">'+bInfo(res.b).name+'</div>'+image(res.b)+'<h3>'+res.b.name+'</h3><p>'+(res.fresh?'Новый зверёк в коллекции!':'Дубликат: карточки, +10 осколков и +3 эссенции')+'</p><div style="display:flex;justify-content:center">'+rewardHTML(res.r)+'</div></div><button class="btn primary full" data-act="close">Забрать</button>',true);}
 function soundPanel(){
- const {sound:on,volume}=s.settings;
+ const {sound:on,volume,musicVolume=32}=s.settings,music=musicOn(s.settings);
  const demo=(id,name,icon,color)=>`<button data-act="demo" data-id="${id}" style="--cue:${color}">
   <span aria-hidden="true">${icon}</span>${name}</button>`;
  return `<section class="panel audio-panel">
-  <div class="row between"><h3>Звуковые эффекты</h3>
-   <button class="btn small ${on?'primary':''}" data-act="sound" aria-label="Звуковые эффекты" aria-pressed="${on}">${on?'Вкл':'Выкл'}</button>
+  <div class="row between"><h3>Звук игры</h3>
+   <button class="btn small ${on?'primary':''}" data-act="sound" aria-label="Звук игры" aria-pressed="${on}">${on?'Вкл':'Выкл'}</button>
   </div>
   <label for="volume">Громкость <output for="volume">${volume}%</output></label>
   <input id="volume" type="range" min="0" max="100" value="${volume}" ${on?'':'disabled'}>
+  <div class="row between"><b>Музыка</b>
+   <button class="btn small ${music?'primary':''}" data-act="music" aria-label="Музыка" aria-pressed="${music}" ${on?'':'disabled'}>${music?'Вкл':'Выкл'}</button>
+  </div>
+  <label for="musicVolume">Громкость музыки <output for="musicVolume">${musicVolume}%</output></label>
+  <input id="musicVolume" type="range" min="0" max="100" value="${musicVolume}" ${on&&music?'':'disabled'}>
   <details><summary>Послушать эффекты</summary>
    <fieldset ${on&&volume?'':'disabled'}>
     ${ELEMENTS.map(e=>demo(e.id,e.name,e.icon,e.color)).join('')}
@@ -413,15 +419,24 @@ function updateSoundPanel(){
  $('#volume').value=volume;
  $('.audio-panel output').value=volume+'%';
  $('.audio-panel fieldset').disabled=!on||!volume;
+ const enabled=musicOn(s.settings),level=s.settings.musicVolume??32;
+ const toggle=$('.audio-panel [data-act=music]');
+ toggle.textContent=enabled?'Вкл':'Выкл';
+ toggle.disabled=!on;toggle.classList.toggle('primary',enabled);
+ toggle.setAttribute('aria-pressed',String(enabled));
+ $('#musicVolume').disabled=!on||!enabled;
+ $('#musicVolume').value=level;
+ $('.audio-panel output[for=musicVolume]').value=level+'%';
  effects.configure(s.settings,paused);
 }
 document.addEventListener('input',e=>{
- if(e.target.id!=='volume')return;
- s.settings.volume=e.target.valueAsNumber;
+ if(!['volume','musicVolume'].includes(e.target.id))return;
+ s.settings[e.target.id]=e.target.valueAsNumber;
  updateSoundPanel();
 });
 document.addEventListener('change',e=>{
  if(e.target.id==='volume'){saveNow();sound('crystal');}
+ if(e.target.id==='musicVolume')saveNow();
 });
 function settings(){let quality=s.settings.quality||'auto';modal('Настройки','<div class="stack preferences"><a class="btn line" href="./duel.html?play=profile">Профиль арены и повторы</a>'+(canCache?'<button class="btn line" data-act="offline">Скачать игру для офлайна · до 65 МБ</button>':'')+'<div class="panel graphics-settings"><h3>Графика</h3><div class="quality-picks">'+[['auto','Авто'],['low','Экономия'],['balanced','Баланс'],['high','Высокое']].map(([key,name])=>'<button class="btn small '+(quality===key?'primary':'')+'" data-act="graphics" data-quality="'+key+'">'+name+'</button>').join('')+'</div><p>Игра запрашивает WebGL2 с приоритетом производительности. В режиме «Авто» разрешение зависит от частоты кадров.</p><p id="graphics-report" style="white-space:pre-line" role="status"></p><div class="row between"><b>Показывать FPS и нагрузку</b><button class="btn small '+(s.settings.monitor?'primary':'')+'" data-act="monitor">'+(s.settings.monitor?'Вкл':'Выкл')+'</button></div></div>'+soundPanel()+'<div class="panel"><b>Локальные данные</b><p>Игра сохраняется в браузере. Экспортируй резервную копию для переноса.</p>'+(s.rosterArchive?'<p>В архиве сохранены герои и карты из прошлого состава. Открытых героев в архиве — '+Object.keys(s.rosterArchive.owned||{}).length+'. Архив входит в экспорт.</p>':'')+'<div class="row"><button class="btn small" data-act="export">Экспорт</button><button class="btn small" data-act="import">Импорт</button></div><input id="importInput" type="file" accept=".json,application/json" hidden></div><div class="panel"><b>Сброс прогресса</b><p>Безвозвратно удалить сохранение на этом устройстве.</p><button class="btn small" data-act="resetConfirm">Сбросить</button></div></div>',true);showGraphics($('#graphics-report'))}
 function profile(){modal('Дрессировщик','<div class="stack"><div class="panel"><div class="row between"><h3>Уровень '+playerLevel(s)+'</h3><span class="pill">'+(s.xp%240)+' / 240 XP</span></div><div style="margin-top:10px">'+fill(s.xp%240,240)+'</div></div><div class="stats-grid"><div class="stat"><small>Трофеи</small><b>'+s.trophies+'</b></div><div class="stat"><small>Победы</small><b>'+s.wins+'</b></div><div class="stat"><small>Бои</small><b>'+s.battles+'</b></div></div><div class="panel"><div class="row between"><b>'+league(s).name+' лига</b><span class="pill">♜ '+s.trophies+'</span></div><div style="margin-top:10px">'+fill(s.trophies-league(s).min,(league(s).next||league(s).min+1)-league(s).min)+'</div></div><h3>Последние бои</h3>'+(s.history.map(h=>'<div class="result-stat"><span>'+(h.won?'✓ Победа':'Поражение')+' · '+(h.mode==='arena'?'Арена':'Кампания')+'</span><span>'+h.round+' раундов</span></div>').join('')||'<p>Ты ещё не сражался.</p>')+'<button class="btn full" data-meta="wallet">Кошелёк и карточки</button><button class="btn full" data-act="settings">Настройки</button></div>',true)}
@@ -814,6 +829,10 @@ document.addEventListener('click',async e=>{
  case 'settings':settings();break;
  case 'graphics':s.settings.quality=['auto','low','balanced','high'].includes(el.dataset.quality)?el.dataset.quality:'auto';saveNow();if(screen==='home')renderHome();settings();break;
  case 'monitor':s.settings.monitor=!s.settings.monitor;saveNow();if(screen==='home')renderHome();settings();break;
+ case 'music':
+  s.settings.music=!musicOn(s.settings);
+  if(s.settings.music&&!s.settings.musicVolume)s.settings.musicVolume=32;
+  updateSoundPanel();saveNow();break;
  case 'sound':
   s.settings.sound=!s.settings.sound;
   if(s.settings.sound&&!s.settings.volume)s.settings.volume=65;
