@@ -559,3 +559,4 @@
 #app .funds .long-amount{font-size:clamp(9px,2.4vw,12px);white-space:nowrap;letter-spacing:-.3px}
 #modalRoot .modal:focus{outline:none}
 #modalRoot :is(button,a,input,select):focus-visible,#app :is(button,a,input,select):focus-visible{outline:3px solid #fff4aa;outline-offset:1px}
+#battle.on-hold *,#battle.on-hold *::before,#battle.on-hold *::after{animation-play-state:paused!important}

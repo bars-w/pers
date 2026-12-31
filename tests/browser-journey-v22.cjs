@@ -21,6 +21,11 @@ const path=require('node:path');
  try{
   await p.goto(origin);
   await click('#home .path-entry');
+  assert(await p.locator('#app').evaluate(app=>app.inert));
+  assert(await p.locator('.modal').evaluate(root=>root.contains(document.activeElement)));
+  await p.keyboard.press('Escape');
+  assert(await p.locator('#home .path-entry').evaluate(el=>el===document.activeElement));
+  await click('#home .path-entry');
   await shot('start');
   await click('.modal [data-act="battle"][data-mode="campaign"]');
   await click('#battleTop .fast');
@@ -28,10 +33,18 @@ const path=require('node:path');
   await p.waitForSelector('#battleStage.acting');
   await shot('fight');
   await p.evaluate(()=>window.dispatchEvent(new Event('beast:pause')));
+  assert.equal(await p.locator('#battle.on-hold').count(),1);
   const before=await p.locator('#battleNotice').innerText();
   await p.waitForTimeout(1400);
   assert.equal(await p.locator('#battleNotice').innerText(),before);
   await p.evaluate(()=>window.dispatchEvent(new Event('beast:resume')));
+  await click('#battleTop [data-nav="home"]');
+  assert.equal(await p.locator('#battle.on-hold').count(),1);
+  const hp=await p.locator('#battleLabels').innerHTML();
+  await p.waitForTimeout(1000);
+  assert.equal(await p.locator('#battleLabels').innerHTML(),hp);
+  await click('.modal .close');
+  assert.equal(await p.locator('#battle.on-hold').count(),0);
   await p.waitForSelector('.modal [data-act="journey"]',{timeout:150000});
   await shot('result');
   const settled=await state();
@@ -100,6 +113,6 @@ const path=require('node:path');
   await p.waitForSelector('#map .actor');
   assert.deepEqual(errors,[]);
   console.log('v22 • campaign, pause, consent to pay '+cost+' key(s), chest, upgrade, reload and academy at six sizes OK');
- }catch(e){await shot('failed');throw e}
+ }catch(e){console.error(errors);await shot('failed');throw e}
  finally{await browser.close();server.close()}
 })().catch(err=>{console.error(err);process.exit(1)});

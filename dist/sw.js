@@ -7,6 +7,7 @@ const FILES=[
  "./graphics.mjs",
  "./city.mjs",
  "./journey.mjs",
+ "./timeline.mjs",
  "./terrace.mjs",
  "./art/terrace.webp",
  "./art/terrace-wide.webp",
@@ -308,7 +309,7 @@ const FILES=[
  "./art/shade/6.mjs",
  "./art/shade/7.mjs"
 ];
-const SHELL=['./index.html', './style.css', './meta.css', './game-v3.css', './sakura.css', './dawn.css', './imperial.css', './festival.css', './spring.css', './app.mjs', './journey.mjs', './graphics.mjs', './city.mjs', './sfx.mjs', './feedback.mjs', './lighting.mjs', './platform.mjs', './art/avatar.webp', './art/city.webp', './art/tokens.webp', './art/navigation.webp', './art/400Regular.woff2', './art/700Bold.woff2', './starlight.mjs', './festival-ui.mjs', './cast.mjs', './sakura.mjs', './systems.mjs', './systems-ui.mjs', './meta.mjs', './meta-ui.mjs', './data.mjs', './battle.mjs', './reward-ui.mjs', './art/title.webp', './art/counter.webp', './art/engage.webp'];
+const SHELL=['./index.html', './style.css', './meta.css', './game-v3.css', './sakura.css', './dawn.css', './imperial.css', './festival.css', './spring.css', './app.mjs', './journey.mjs', './timeline.mjs', './graphics.mjs', './city.mjs', './sfx.mjs', './feedback.mjs', './lighting.mjs', './platform.mjs', './art/avatar.webp', './art/city.webp', './art/tokens.webp', './art/navigation.webp', './art/400Regular.woff2', './art/700Bold.woff2', './starlight.mjs', './festival-ui.mjs', './cast.mjs', './sakura.mjs', './systems.mjs', './systems-ui.mjs', './meta.mjs', './meta-ui.mjs', './data.mjs', './battle.mjs', './reward-ui.mjs', './art/title.webp', './art/counter.webp', './art/engage.webp'];
 const url=f=>new URL(f,self.registration.scope).href;
 const catalogue=new Set(FILES.map(url));
 const pending=new Map();

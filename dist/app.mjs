@@ -1,3 +1,4 @@
+import {Timeline} from './timeline.mjs';
 import {badge,guide,journey,compact} from './journey.mjs';
 import {City} from './city.mjs';
 import {showGraphics} from './graphics.mjs';
@@ -19,21 +20,29 @@ const cachedPortrait=id=>'./art/faces/'+Number(id)+'.webp';
 let preparing=null,paused=false;
 let stageEpoch=0,city=null;
 function loading(host,on){if(on)host.setAttribute('aria-busy','true');else host.removeAttribute('aria-busy');}
-function whenPlaying(fn){
- if(!paused)return fn();
- document.addEventListener('beast-playing',fn,{once:true});
+const turns=new Timeline();
+const waitTurn=(fn,ms)=>turns.after(fn,ms);
+function syncPause(){
+ const blocked=!!$('#modalRoot').firstChild;
+ city?.pause(paused||blocked);
+ const frozen=paused||screen==='battle'&&blocked;
+ turns.pause(frozen);
+ $('#battle').classList.toggle('on-hold',frozen);
+ if(stage)stage.pause=paused||blocked;
+ if(detailStage)detailStage.pause=paused;
 }
 function resumeGame(stop){
  paused=stop;
- city?.pause(paused||!!$('#modalRoot').children.length);
  // A slow import can otherwise spend a ticket while the page is hidden.
  if(paused&&preparing)closeModal();
- if(stage)stage.pause=paused||(screen==='sky'&&!!$('#modalRoot').children.length);
- if(detailStage)detailStage.pause=paused;
+ syncPause();
  effects.configure(s.settings,paused);
- if(!paused)document.dispatchEvent(new Event('beast-playing'));
 }
-const waitTurn=(fn,ms)=>setTimeout(()=>whenPlaying(fn),ms);
+function cancelTurns(){
+ sequence++;
+ turns.clear();
+ $('#battle').querySelectorAll('.damage-float,.finish-cut').forEach(el=>el.remove());
+}
 
 import {createBattle,current,getUnit,validSkills,eligible,decide,action,advance} from './battle.mjs';
 let fast=false,s=load(),screen='home',stage=null,stageHost=null,battle=null,selected=null,busy=false,auto=false,sequence=0,roleFilter='all',filter='all',element='all',passPage=0,modalType='',battleDone=false;
@@ -183,15 +192,18 @@ let returnFocus;
 function modal(head,body,narrow=false){
  const root=$('#modalRoot');
  if(!root.firstChild)returnFocus=document.activeElement;
- city?.pause(true);
- if(screen==='sky'&&stage)stage.pause=true;
  if(detailStage){detailStage.dispose();detailStage=null;}
  $('#app').inert=true;
  root.innerHTML='<div class="modal-shade" data-act="shade"><section class="modal '+(narrow?'narrow':'')+'" role="dialog" aria-modal="true" aria-labelledby="modalHeading" tabindex="-1"><button class="close" data-act="close" aria-label="Закрыть">×</button><h2 id="modalHeading">'+head+'</h2>'+body+'</section></div>';
  hydrate(root);
+ syncPause();
  root.querySelector('.modal').focus({preventScroll:true});
 }
-function closeModal(){city?.pause(paused);stopAccents();preparing?.cancel();preparing=null;if(screen==='sky'&&stage)stage.pause=paused;if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='';modalType='';
+function closeModal(){
+ stopAccents();preparing?.cancel();preparing=null;
+ if(detailStage){detailStage.dispose();detailStage=null;}
+ $('#modalRoot').innerHTML='';modalType='';
+ syncPause();
  $('#app').inert=false;
  if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
  returnFocus=null;
@@ -266,7 +278,7 @@ let skyId=0,styleKey='classic',skyTab='hero';
 function openSky(id,style,tab='hero'){
  if(screen==='battle'){
   if(!battleDone)return;
-  sequence++;battle=null;
+  cancelTurns();battle=null;
  }
  closeModal();
  skyId=getBeast(id)?id:Star.focusHero(s);
@@ -499,7 +511,7 @@ async function startBattle(mode){
     closeModal();toast(mode==='event'?'Нет билетов события':'Нет попыток или маршрут завершён','error');return;
    }
   }
-  preparing=null;closeModal();sequence++;battleDone=false;busy=false;selected=0;auto=false;
+  preparing=null;closeModal();cancelTurns();battleDone=false;busy=false;selected=0;auto=false;
   $('#battleStage').classList.remove('acting','ultimate');battle=match;
   openScreen('battle',true);
   stage=next;next=null;stageHost=$('#battleCanvas');stage.pause=paused;stage.forceResize=true;stage.resize();
@@ -512,7 +524,7 @@ async function startBattle(mode){
   }
  }catch(err){
   if(screen==='battle'&&battle===match){
-   sequence++;battle=null;openScreen(origin,true);
+   cancelTurns();battle=null;openScreen(origin,true);
   }else if(!active())return;
   const reason=writing?'Не удалось сохранить вход. Проверь свободное место.':'Проверь соединение и повтори загрузку.';
   sound(writing?'fail':'network');
@@ -593,7 +605,7 @@ function showEvents(events,base){
   n.textContent=eventText(ev);
   n.style.animationDuration=fast?'500ms':'900ms';
   arena.append(n);
-  setTimeout(()=>n.remove(),fast?510:920);
+  waitTurn(()=>n.remove(),fast?510:920);
  }
 }
 function chooseSkill(index){let u=current(battle);if(!u||busy||u.side!==0)return;if(index==='guard'){perform('guard',u.id);return;}if(index==='burst'){if(battle.gauge[0]<100)return;selected='burst';renderBattle();return;}index=Number(index);if(!validSkills(u).some(s=>s.index===index))return;selected=index;renderBattle();}
@@ -608,12 +620,12 @@ function scheduleTurn(){
  if(u.side===1||auto){let seq=sequence;waitTurn(()=>{if(seq!==sequence||battleDone||busy||screen!=='battle'||(u.side===0&&!auto))return;let d=decide(battle);if(d)perform(d.skill.index,d.target.id)},(auto?170:350)/(fast?2:1));}
 }
 function perform(index,id){
- if(!battle||busy||battleDone||screen!=='battle')return;let u=current(battle),target=getUnit(battle,id);if(!u||!target)return;
+ if(!battle||busy||battleDone||turns.paused||screen!=='battle')return;let u=current(battle),target=getUnit(battle,id);if(!u||!target)return;
  let skill=index==='guard'?{name:'Защита',cost:0,type:'guard'}:index==='burst'?{name:'Дикий разлом',cost:0,type:'aoe'}:u.b.skills[index];if(!skill)return;
  if(index!=='guard'&&(!eligible(battle,u,skill).includes(target)||u.energy<skill.cost||u.level<(skill.unlock||1)))return;
  busy=true;let seq=sequence;renderBattle();const arena=$('#battleStage');arena.style.setProperty('--impact',u.b.e.color);arena.classList.remove('acting','ultimate');void arena.offsetWidth;arena.classList.add('acting');if(index==='burst'||skill.cost>=72)arena.classList.add('ultimate');$('#battleNotice').innerHTML='<div class="battle-notice"><span class="accent">'+u.b.name+'</span> · '+skill.name+'</div>';sound('cast');let speed=fast?2:1,ms=stage?.act(u.id,target.id,skill,index,speed)||850/speed;
  if(index===3||index==='burst'){
-   let banner=document.createElement('div');banner.className='finish-cut';banner.innerHTML=image(u.b)+'<div><small>'+u.b.e.icon+' '+u.b.name+'</small><strong>'+skill.name+'</strong></div>';arena.append(banner);hydrate(banner);banner.style.animationDuration=ms*.49+'ms';setTimeout(()=>banner.remove(),ms*.5);
+   let banner=document.createElement('div');banner.className='finish-cut';banner.innerHTML=image(u.b)+'<div><small>'+u.b.e.icon+' '+u.b.name+'</small><strong>'+skill.name+'</strong></div>';arena.append(banner);hydrate(banner);banner.style.animationDuration=ms*.49+'ms';waitTurn(()=>banner.remove(),ms*.5);
  }
  waitTurn(()=>{
   if(seq!==sequence||screen!=='battle')return;let res=action(battle,index,id);if(!res){busy=false;renderBattle();scheduleTurn();return;}
@@ -636,7 +648,7 @@ function finishBattle(){
   '<button class="btn full" data-act="backHome">В город</button></div>';
  const seq=sequence;waitTurn(()=>{if(seq===sequence&&screen==='battle')modal(won?'Награды получены':'Результат боя',text,true)},won?(fast?535:882):345);
 }
-function retreat(nav){if(battle&&!battleDone)M.forfeit(s,battle.mode,battle.round);battleDone=true;sequence++;battle=null;closeModal();saveNow();openScreen(nav||'home',true);}
+function retreat(nav){if(battle&&!battleDone)M.forfeit(s,battle.mode,battle.round);battleDone=true;cancelTurns();battle=null;closeModal();saveNow();openScreen(nav||'home',true);}
 function importSave(file){if(!file)return;file.text().then(text=>{try{let x=JSON.parse(text);let valid=[1,2,3].includes(x.version)&&Array.isArray(x.team)&&x.team.length===4&&new Set(x.team.map(Number)).size===4&&x.team.every(id=>knownBeastId(id)&&x.owned?.[id])&&['gold','gems','essence','xp','trophies','wins','battles','stage'].every(k=>Number.isSafeInteger(x[k])&&x[k]>=0)&&Object.entries(x.owned).every(([id,o])=>knownBeastId(id)&&o.level>=1&&o.level<=15&&Array.isArray(o.ranks)&&o.ranks.length===4&&o.ranks.every(r=>Number.isInteger(r)&&r>=1&&r<=5))&&x.daily?.counters&&x.season&&Array.isArray(x.receipts);if(!valid)throw Error('Некорректный файл');s=M.normalizeState(x);saveNow();closeModal();openScreen('home',true);toast('Сохранение восстановлено');}catch(e){toast('Некорректный файл сохранения','error')}})}
 document.addEventListener('change',e=>{if(e.target.id==='storeSection'){storeSection=e.target.value;renderShop()}else if(e.target.id==='importInput')importSave(e.target.files[0]);});
 async function handleMeta(el){
@@ -771,7 +783,7 @@ async function handleSystem(el){
 }
 document.addEventListener('click',async e=>{
  if(paused||document.hidden)return;
- let v=e.target.closest('[data-system]');if(v){if(!v.disabled){sound();await handleSystem(v);}return;}let m=e.target.closest('[data-meta]');if(m){if(!m.disabled){sound();await handleMeta(m);}return;}let nav=e.target.closest('[data-nav]'),el=e.target.closest('[data-act]');if(nav&&(!el||nav===el||el.dataset.act==='shade')){if(battleDone&&screen==='battle'){sequence++;battle=null;closeModal();openScreen(nav.dataset.nav,true)}else{closeModal();openScreen(nav.dataset.nav)}sound();return;}
+ let v=e.target.closest('[data-system]');if(v){if(!v.disabled){sound();await handleSystem(v);}return;}let m=e.target.closest('[data-meta]');if(m){if(!m.disabled){sound();await handleMeta(m);}return;}let nav=e.target.closest('[data-nav]'),el=e.target.closest('[data-act]');if(nav&&(!el||nav===el||el.dataset.act==='shade')){if(battleDone&&screen==='battle'){cancelTurns();battle=null;closeModal();openScreen(nav.dataset.nav,true)}else{closeModal();openScreen(nav.dataset.nav)}sound();return;}
  if(!el)return;if(el.disabled)return;
  let a=el.dataset.act,id=el.dataset.id; if(a==='shade'&&e.target!==el)return;
  if(a==='shade'||a==='close'){sound('close');if(screen==='battle'&&battleDone){retreat('home')}else closeModal();return;}
@@ -897,7 +909,7 @@ document.addEventListener('click',async e=>{
 });
 $('#profileBtn').addEventListener('click',()=>{if(screen!=='battle'&&!paused){sound();profile();}});
 $('#settingsBtn').addEventListener('click',()=>{if(screen!=='battle'&&!paused){sound();settings();}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('.training-room[open]'))return;if(screen==='battle'&&battleDone)retreat('home');else if($('#modalRoot').children.length)closeModal();else if(screen==='battle'&&!battleDone)openScreen('home');}if(screen==='battle'&&!$('#modalRoot').children.length&&['1','2','3','4'].includes(e.key))chooseSkill(Number(e.key)-1)});
+document.addEventListener('keydown',e=>{if(paused||document.hidden)return;if(e.key==='Escape'){if($('.training-room[open]'))return;if(screen==='battle'&&battleDone)retreat('home');else if($('#modalRoot').children.length)closeModal();else if(screen==='battle'&&!battleDone)openScreen('home');}if(screen==='battle'&&!$('#modalRoot').children.length&&['1','2','3','4'].includes(e.key))chooseSkill(Number(e.key)-1)});
 
 let lastChestReady=new Set();
 setInterval(()=>{let now=Date.now();

@@ -1,3 +1,4 @@
+import {shiftPoses} from './timeline.mjs';
 import {openDevice,recordBackend,releaseContext} from './graphics.mjs';
 import {T,makeCreature,animateCreature} from './creatures.mjs';
 import {frameFor,angleFor,framing} from './cast.mjs';
@@ -313,6 +314,18 @@ export class Stage{
   }
   raster([this.models[0].m],this.camera,w,h,this.rgba,this.depth);
   ctx.putImageData(this.pixels,0,0);
+ }
+ get pause(){return this.pausedAt!=null}
+ set pause(value){
+  if(!!value===this.pause)return;
+  if(value){
+   this.pausedAt=performance.now();
+   this.meter.pause();
+  }else{
+   shiftPoses(this,this.pausedAt,performance.now());
+   this.pausedAt=null;
+   this.next=0;
+  }
  }
  loop(now){
   if(this.disposed)return;
