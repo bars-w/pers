@@ -16,6 +16,11 @@ export function connect({back,pause}){
  // Two frames give the host an interactive city before secondary downloads.
  requestAnimationFrame(()=>requestAnimationFrame(()=>{
   performance.mark('beast-city-ready');
+  try{
+   const times=JSON.parse(sessionStorage.getItem('beast.cityStarts')||'[]');
+   const current=Math.round(performance.now());
+   sessionStorage.setItem('beast.cityStarts',JSON.stringify(times.length?[times[0],current]:[current]));
+  }catch{}
   window.dispatchEvent(new CustomEvent('beast:ready',{detail:{target}}));
   Promise.resolve().then(()=>host?.ready?.({target})).catch(()=>{});
  }));

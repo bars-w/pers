@@ -5,6 +5,7 @@ export const gpuOptions=Object.freeze({
  failIfMajorPerformanceCaveat:true,depth:true,stencil:false,preserveDrawingBuffer:false
 });
 export const isSoftware=name=>/swiftshader|llvmpipe|softpipe|software (?:rasterizer|renderer|adapter)|microsoft basic render|lavapipe|swrast|apple software|\bWARP\b/i.test(name);
+export const isHardware=name=>!!name&&!isSoftware(name)&&/NVIDIA|GeForce|Radeon|Intel|Apple|Adreno|Mali|PowerVR|AMD|Xclipse|Immortalis|Qualcomm/i.test(name);
 export function releaseContext(gl){
  try{if(gl&&!gl.isContextLost())gl.getExtension('WEBGL_lose_context')?.loseContext()}catch{}
 }

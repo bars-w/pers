@@ -124,6 +124,7 @@ export class FrameMeter{
  push(now,cpu,gpu){
   const dt=now-this.prev;
   if(this.prev!==null&&dt>0&&Number.isFinite(cpu)){
+   this.onSample?.(dt,cpu,gpu);
    this.samples.push([dt,cpu]);
    if(this.samples.length>120)this.samples.shift();
   }
