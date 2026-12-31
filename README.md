@@ -1,5 +1,7 @@
 # BEAST//BREAK — Arena of Beasts
 
+**[v22 · Отчёт на паузе, результаты и оставшиеся работы](design/build-v22/README.md)**
+
 [Чек-лист готовности BEAST//BREAK](CHECKLIST.md) · [План стратегических боёв и мультиплеера](design/arena-pvp.md)
 
 Original local-first browser game. No mandatory backend, subscription, analytics provider or remote database. All runtime libraries and assets are served locally. The game uses Three.js (MIT), original procedural 3D meshes, a Canvas projection renderer when WebGL 2 is unavailable, and a client-side rules engine.
@@ -7,11 +9,11 @@ Original local-first browser game. No mandatory backend, subscription, analytics
 ## Run
 Serve the `dist/` directory on any static HTTPS web host. Locally run `python3 -m http.server 8080 --directory dist` and open http://localhost:8080. The optional service worker caches the client after the first visit so it can also load offline. No build step, CDN, or npm install required.
 
-## Tactical duels (v21)
+## Tactical duels (v22)
 
 [Запуск, скриншоты и проверка баланса](design/build-v21/README.md) · [Статус плана](design/arena-pvp.md#работы-и-приёмка)
 
-Run `node server/start.mjs` with Node.js 24 and open http://127.0.0.1:8080/. Choose four heroes once in «Отряд». «В бой» enters the arena immediately, searches for an opponent at your level and starts a labelled AI duel after five seconds without a match. «С другом» creates a single-use link. Open it in a separate browser profile. «Тренировка» includes two comeback puzzles and a one-round rewind.
+Run `node server/start.mjs` with Node.js 24 and open http://127.0.0.1:8080/. Choose four heroes once in «Отряд». «В бой» enters the arena immediately, searches for an opponent at your level and starts a labelled AI duel after five seconds without a match. «С другом» creates a single-use link. Open it in a separate browser profile. «Тренировка» offers six fields, four bot styles, tactical advice and a one-round rewind. «Школа арены» contains nine puzzles.
 
 The static build supports offline training and the original campaign. Multiplayer requires the included server on the same origin. It stores data in `.arena/` by default. Ranked play and medals are disabled by default. The private pilot uses normalized stats and a separate server profile.
 
@@ -60,7 +62,7 @@ The first release focuses on 20 heroes. Each role has five members. Eight common
 Use **Коллекция** to filter by role, availability and element. Open a card and press **3D**. Switch between the 20 heroes using the portrait list or arrows. **Характер** previews a gesture. **Портрет** follows the head, **Поединок** adds a training partner and **Момент удара** pauses at contact. Previewing a locked hero leaves the save unchanged. The portable viewer embeds the same code, art and license in one HTML file for modern browsers.
 
 - `LAUNCH_IDS` in `dist/data.mjs` defines the active roster. Look up heroes with `getBeast(id)`. The original numeric keys stay stable for saves, cards and art. The legacy catalogue supports older profiles. `normalizeState` parks retired unlocks and their cards in `rosterArchive`, which is included in JSON exports. It fills affected team positions using available heroes and prefers matching roles. Sigils stay in the inventory. Already dispatched expeditions can finish.
-- `cast.mjs` keeps stable character IDs, timing and framing. The original four leads use `atelier.mjs` and `choreography.mjs`. For the other 16, `bestiary.mjs` builds the body and attack sockets, `heraldry.mjs` builds head ornaments and wings and `wild-motion.mjs` animates the joints. The combat role selects skill types independently of anatomy. Each GLB contains 11 in-place clips. Camera moves, contact alignment between two actors, particles and trails run in the game. The silent reel compares four rigs at a time.
+- `cast.mjs` keeps stable character IDs, timing and initial viewing angles. `booth.mjs` fits moving silhouettes to the camera. The original four leads use `atelier.mjs` and `choreography.mjs`. For the other 16, `bestiary.mjs` builds the body and attack sockets, `heraldry.mjs` builds head ornaments and wings and `wild-motion.mjs` animates the joints. The combat role selects skill types independently of anatomy. Each GLB contains 11 in-place clips. Camera moves, contact alignment between two actors, particles and trails run in the game. The silent reel compares four rigs at a time.
 - `portrait-sculpt.mjs` builds the eyes, eyelids, muzzle and ears. `visage.mjs` defines the cranial proportions, beaks, markings and secondary forms for the 16 additional heroes. `insignia.mjs` adds costume details. `brocade.mjs` generates the shared surface texture. The side-by-side video samples the in-game character gesture on two rigs with a common camera and matched animation phase.
 - `node tests/visage-v15.mjs` checks expression, blinks, neck angles and loop endpoints on the 16 additional rigs. `node tests/expression-v12.mjs` tests the four starter rigs.
 - `node tests/silhouettes-v14.mjs` compares 190 pairs of masks at one fixed angle and scale. It also checks stance assets, grounded feet and contact sockets. The overlap score is a regression check. Recognition by players needs playtesting.
@@ -72,6 +74,8 @@ Rebuild from the repository root with Node 22.2 or newer and Python with Pillow.
 ```sh
 node scripts/bake-occlusion.mjs
 node scripts/bake-atlases.mjs
+node scripts/bake-atlases.mjs --forms
+node scripts/bake-booth.mjs
 node scripts/export-leads.mjs
 node scripts/showroom.mjs
 node scripts/lineup.mjs
