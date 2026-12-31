@@ -1,6 +1,6 @@
 # BEAST//BREAK — Arena of Beasts
 
-**[v22 · Отчёт на паузе, результаты и оставшиеся работы](design/build-v22/README.md)**
+**[v22 · Проверка камеры, приёмов и сборок](design/build-v22/README.md)**
 
 [Чек-лист готовности BEAST//BREAK](CHECKLIST.md) · [План стратегических боёв и мультиплеера](design/arena-pvp.md)
 

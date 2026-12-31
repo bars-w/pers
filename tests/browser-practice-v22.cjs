@@ -1,34 +1,28 @@
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {chromium}=require('playwright-core');
-const swift=process.argv.includes('--swiftshader');
+const {software,options,allowSoftware}=require('./fixtures/webgl.cjs');
 const cmd=k=>'[data-cmd="'+k+'"]',key=k=>'[data-key="'+k+'"]',unit=n=>'[data-unit="'+n+'"]';
 (async()=>{
  const {serve}=await import('../server/start.mjs');
  const server=serve(':memory:');
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const home='http://127.0.0.1:'+server.address().port+'/';
- const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,
-  args:['--disable-dev-shm-usage',...(swift?['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']:['--disable-gpu','--disable-webgl'])]});
+ const browser=await chromium.launch(options(['--disable-gpu','--disable-webgl']));
  const errors=[];
  const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce'});
  page.setDefaultTimeout(20000);
  page.on('pageerror',err=>{errors.push(err.message);console.error(err.message)});
  page.on('response',res=>{if(res.status()>=400)errors.push(res.status()+' '+res.url())});
- if(swift)await page.route('**/graphics.mjs',async route=>{
-  const res=await route.fetch();
-  await route.fulfill({response:res,body:(await res.text())
-   .replace('failIfMajorPerformanceCaveat:true','failIfMajorPerformanceCaveat:false')
-   .replace('if(isSoftware(adapter))','if(false)')});
- });
+ await allowSoftware(page);
  const click=async(...selectors)=>{for(const selector of selectors)await page.click(selector)};
  const play=()=>page.waitForSelector(key('guard')+':enabled');
  const shot=async label=>{
   if(!process.env.QA_SHOTS)return;
   await page.waitForTimeout(330);
-  await page.screenshot({path:path.join(process.env.QA_SHOTS,(swift?'webgl2-':'atlas-')+label+'.png')});
+  await page.screenshot({path:path.join(process.env.QA_SHOTS,(software?'webgl2-':'atlas-')+label+'.png')});
  };
- const ready=()=>page.waitForSelector(swift?'#map.has-rigs':'.figure.decoded');
+ const ready=()=>page.waitForSelector(software?'#map.has-rigs':'.figure.decoded');
  const starts=async i=>{
   await click('#more',cmd('school'),cmd('drill'+i));
   await play();await ready();
@@ -54,7 +48,7 @@ const cmd=k=>'[data-cmd="'+k+'"]',key=k=>'[data-key="'+k+'"]',unit=n=>'[data-uni
   await page.waitForSelector('.tile.awake.stone');
   await ready();await shot('forms');
   assert.equal(await page.locator('.tile.awake.flame').count(),1);
-  if(!swift){
+  if(!software){
    for(const [width,height] of [[320,568],[568,320],[844,390],[1380,870]]){
     await page.setViewportSize({width,height});await shot('forms'+width);
    }

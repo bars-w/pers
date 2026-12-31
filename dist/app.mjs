@@ -41,6 +41,10 @@ function resumeGame(stop){
 function cancelTurns(){
  sequence++;
  turns.clear();
+ // Retreat can cancel the timer that normally ends the attack animation.
+ const arena=$('#battleStage');
+ arena.classList.remove('acting','ultimate');
+ arena.style.removeProperty('--impact');
  $('#battle').querySelectorAll('.damage-float,.finish-cut').forEach(el=>el.remove());
 }
 
@@ -512,7 +516,7 @@ async function startBattle(mode){
    }
   }
   preparing=null;closeModal();cancelTurns();battleDone=false;busy=false;selected=0;auto=false;
-  $('#battleStage').classList.remove('acting','ultimate');battle=match;
+  battle=match;
   openScreen('battle',true);
   stage=next;next=null;stageHost=$('#battleCanvas');stage.pause=paused;stage.forceResize=true;stage.resize();
   buildLabels();renderBattle();

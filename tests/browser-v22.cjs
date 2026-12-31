@@ -1,41 +1,30 @@
 // Run from the repository root with playwright-core and CHROME_BIN.
-// Default exercises unmodified production decisions. --swiftshader is a
+// Default exercises unmodified production decisions. Either software mode is a
 // separate shader conformance run on CPU. It cannot certify hardware speed.
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {chromium}=require('playwright-core');
-const swift=process.argv.includes('--swiftshader');
+const {software,options,allowSoftware}=require('./fixtures/webgl.cjs');
 const hardware=process.argv.includes('--require-hardware');
-assert(!(swift&&hardware),'Hardware certification forbids a software override');
-const options={
- executablePath:process.env.CHROME_BIN,
- headless:!process.argv.includes('--headed'),
- args:['--disable-dev-shm-usage',...(swift?['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']:[])]
-};
 const cmd=k=>'[data-cmd="'+k+'"]',key=k=>'[data-key="'+k+'"]';
 async function run(){
  const {serve}=await import('../server/start.mjs');
  const server=serve(':memory:');
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const home='http://127.0.0.1:'+server.address().port+'/';
- const browser=await chromium.launch(options);
+ const browser=await chromium.launch(options());
  const errors=[],requested=[];
  try{
   const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce'});
   page.setDefaultTimeout(25000);
   const shot=async label=>{
-   if(process.env.QA_SHOTS)await page.screenshot({path:path.join(process.env.QA_SHOTS,(swift?'webgl2-':'default-')+label+'.png')});
+   if(process.env.QA_SHOTS)await page.screenshot({path:path.join(process.env.QA_SHOTS,(software?'webgl2-':'default-')+label+'.png')});
   };
   page.on('pageerror',err=>{errors.push(err.message);console.error(err.message)});
   page.on('response',res=>{if(res.status()>=400)errors.push(res.status()+' '+res.url())});
   page.on('request',req=>requested.push(new URL(req.url()).pathname));
   page.on('console',e=>{if(e.type()==='error')errors.push(e.text())});
-  if(swift)await page.route('**/graphics.mjs',async route=>{
-   const res=await route.fetch();
-   await route.fulfill({response:res,body:(await res.text())
-    .replace('failIfMajorPerformanceCaveat:true','failIfMajorPerformanceCaveat:false')
-    .replace('if(isSoftware(adapter))','if(false)')});
-  });
+  await allowSoftware(page);
   await page.addInitScript(()=>{
    const fn=HTMLCanvasElement.prototype.getContext;
    window.deviceChecks=[];
@@ -60,8 +49,8 @@ async function run(){
     return {...el.dataset,request,adapter,software:isSoftware(adapter),glError:gl?.getError(),width:gl?.drawingBufferWidth};
    });
    assert.equal(report.request.powerPreference,'high-performance');
-   assert.equal(report.request.failIfMajorPerformanceCaveat,!swift);
-   if(hardware||swift)assert.equal(report.backend,'three-webgl2',JSON.stringify(report));
+   assert.equal(report.request.failIfMajorPerformanceCaveat,!software);
+   if(hardware||software)assert.equal(report.backend,'three-webgl2',JSON.stringify(report));
    if(report.backend==='three-webgl2'){
     assert.equal(report.glError,0);
     assert(report.width>0);
@@ -69,7 +58,7 @@ async function run(){
      assert(report.adapter&&!report.software,'An unmasked hardware adapter is required');
      assert.match(report.adapter,/NVIDIA|GeForce|Radeon|Intel|Apple|Adreno|Mali|PowerVR|AMD|Xclipse|Immortalis|Qualcomm/i);
     }
-    if(!swift)assert(!report.software);
+    if(!software)assert(!report.software);
    }else{
     assert.equal(report.backend,fallback);
     assert(['software','unavailable'].includes(report.reason),report.reason);
@@ -101,20 +90,36 @@ async function run(){
   await page.click('.modal .close');
   await page.click('#home [data-mode=campaign]');
   const arena=await check('#battleCanvas','sprite-atlas');
-  if(arena.backend==='three-webgl2'){
-   await page.waitForSelector('#battleStage.acting,.battle-label.target');
-   await lose('#battleCanvas','sprite-atlas');
-  }
   await page.waitForSelector('.battle-label.target');
-  assert.equal(await page.locator('#battleCanvas canvas.actors').count(),1);
   assert.equal(await page.locator('.battle-label').count(),8);
-  await page.click('.battle-label.target');
-  await page.waitForSelector('#battleStage.acting');
-  await page.waitForSelector('#battleStage.acting',{state:'detached'});
-  await page.click('#battleTop [data-nav=home]');
+  // Freeze after the player commits, before the 47% impact timer. Losing
+  // the context between turns would never exercise a live cast.
+  const first=await page.locator('.battle-label.target').first().evaluate(el=>{
+   const before=el.querySelector('.health i').style.width;
+   el.click();
+   window.dispatchEvent(new Event('beast:pause'));
+   return {id:el.id,before};
+  });
+  await page.waitForSelector('#battle.on-hold #battleStage.acting');
+  if(arena.backend==='three-webgl2')await lose('#battleCanvas','sprite-atlas');
+  assert.equal(await page.locator('#battleCanvas canvas.actors').count(),1);
+  assert.equal(await page.locator('#'+first.id+' .health i').evaluate(el=>el.style.width),first.before);
+  await page.evaluate(()=>window.dispatchEvent(new Event('beast:resume')));
+  await page.waitForFunction(({id,before})=>parseFloat(document.getElementById(id).querySelector('.health i').style.width)<parseFloat(before),first);
+  await page.waitForSelector('.battle-label.target');
+  // Cancel the next attack in the same task as the click, even on slow GPUs.
+  const cancelled=await page.locator('.battle-label.target').first().evaluate(el=>{
+   const before=el.querySelector('.health i').style.width;
+   el.click();
+   document.querySelector('#battleTop [data-nav=home]').click();
+   return {id:el.id,before};
+  });
+  await page.waitForSelector('#battle.on-hold #battleStage.acting');
   await page.click('[data-act=retreat]');
   await page.waitForSelector('.city');
-  assert.equal(await page.locator('#battleCanvas canvas').count(),0);
+  await page.waitForTimeout(1000);
+  assert.equal(await page.locator('#'+cancelled.id+' .health i').evaluate(el=>el.style.width),cancelled.before);
+  assert.equal(await page.locator('#battleCanvas canvas,#battleStage.acting,#battleStage.ultimate,.damage-float,.finish-cut').count(),0);
   if(city.backend==='three-webgl2')assert.equal((await check('.art-layer','illustration')).backend,'three-webgl2');
   requested.length=0;
   await page.click('#home [href*="play=train"]');

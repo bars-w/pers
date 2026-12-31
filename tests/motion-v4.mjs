@@ -39,6 +39,21 @@ function pen(){
  return ctx
 }
 const floor=pen(),fg=pen();
+// A party shield is granted during the slam, while its caster is still
+// across the board. The shield must track that fighter on the way back.
+{
+ const ctx=pen(),centres=[];
+ ctx.translate=(x,y)=>centres.push([x,y]);
+ const r={base:{x:40,y:180},m:{position:{x:80,y:60}}};
+ const shield={r,type:'shield',color:'#94ddff',start:0,duration:655};
+ const stage={floor,fg:ctx,models:[],mode:'battle',reduced:true,gpuFloor:true,
+  hits:[shield],w:242,h:224,size:60,point:pos=>pos};
+ effects(stage,150,.15,.61);
+ Object.assign(r.m.position,{x:60,y:120});
+ effects(stage,300,.30,.74);
+ assert.deepEqual(centres,[[80,60],[60,120]]);
+ ctx.done();floor.done();
+}
 function checkFX(b,index,pose,root){
  let actor={m:root,b,id:b.id},skill=b.skills[index]||{type:index==='burst'?'aoe':'guard'};
  const S={active:null,targets:[],hits:[],mode:'single',floor,fg,models:[actor],w:370,h:318,size:260,point:(_,dy)=>({x:185,y:290-dy*97}),cast:{actor,target:actor,targets:[actor],pose,index,element:b.element,skill,ult:index===3||index==='burst'}};

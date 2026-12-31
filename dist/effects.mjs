@@ -248,7 +248,10 @@ export function effects(S,now,t,p,floorOnly=false){
    }
   }
  }
- for(let ev of S.hits){let a=S.point(ev.r.base,1.192);const u=sat((now-ev.start)/ev.duration);
+ for(let ev of S.hits){
+  // The caster can still be lunging when the party receives its shields.
+  const anchor=ev.type==='shield'?ev.r.m.position:ev.r.base;
+  const a=S.point(anchor,1.192),u=sat((now-ev.start)/ev.duration);
   c.save();c.globalCompositeOperation='source-over';
   stamp(c,a.x,a.y,r*(ev.type==='damage'?.78:1),ev.color,u,ev.type);
   c.restore();
