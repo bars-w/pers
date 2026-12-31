@@ -5,7 +5,8 @@ import {joint,bake,plume,form,gem,thread,mix} from './sculpt.mjs';
 function tails(rig){
  const roots=[];
  for(const sign of [-1,1])for(let i=0;i<3;i++){
-  const t=joint(rig.waist,sign*.08,.02,-.22);
+  const t=joint(rig.waist,sign*.08,.02,-.16);
+  t.scale.set(.74,.67,.81);
   const x=sign*(1.55-i*.32),y=.61+i*.69;
   const path=[
    [0,0,0,.048],[x*.33,-.1,-.28,.145],[x*.72,y*.19,-.45,.237],
@@ -16,7 +17,12 @@ function tails(rig){
   for(const k of [-1,1])plume(t,k<0?0xff5422:0xffe979,path.slice(1,7).map(([a,b,c,d],n)=>
    [a+sign*k*d*.64,b-.04,c+d*.57,Math.sin(n*Math.PI/5)*.064+.002]),.8,7);
   gem(t,0xffeca3,x*.98,y+.13,-.65,.042,.092);
-  t.userData.fine=true;bake(t);roots.push(t);
+  t.userData.fine=true;bake(t);
+  const shade=t.getObjectByName('cel').geometry.attributes.color;
+  for(let n=0;n<shade.count;n++){
+   shade.setXYZ(n,shade.getX(n)*1.48,shade.getY(n)*1.3,shade.getZ(n)*1.16);
+  }
+  roots.push(t);
  }
  return time=>{
   roots.forEach((root,i)=>{
@@ -38,7 +44,7 @@ function plates(rig){
   }
   plume(stack,0x8e685e,[[0,.18,0,.26],[sign*.201,.407,-.049,.229],[sign*.343,.616,-.1,.143],[sign*.355,.82,-.21,.002]],.88,6);
   thread(stack,0xffce65,.032,[[sign*.072,.25,.23],[sign*.162,.442,.15],[sign*.328,.618,.024],[sign*.355,.82,-.21]]);
-  bake(stack);
+  stack.userData.fine=true;bake(stack);
  }
  return ()=>{};
 }

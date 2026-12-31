@@ -1,7 +1,7 @@
 import {openDevice,recordBackend,releaseContext,graphicsLabel} from './graphics.mjs';
 import {moveFor,melee} from './move-set.mjs';
 import {hero} from './tactics.mjs';
-import {fitRig} from './duel-fit.mjs';
+import {fitRig,artKey} from './duel-fit.mjs';
 import {hero as outfit} from './starlight.mjs';
 
 const clamp=x=>Math.max(0,Math.min(x,1));
@@ -95,7 +95,7 @@ export class DuelView{
   for(const u of this.state.units){
    const el=this.figure(u.id);
    if(!el)continue;
-   const idle=this.strip(u.hero);
+   const idle=this.strip(artKey(u));
    const done=()=>{if(idle.naturalWidth&&el.isConnected)el.classList.add('decoded')};
    if(idle.complete)done();else idle.onload=done;
   }
@@ -127,13 +127,13 @@ export class DuelView{
   const u=this.state.units[id],p=this.at(u);
   if(!p||!u.hp)return;
   const sense=u.pos%2?-1:1;
-  const result={...fitRig(u,p),z:0,
-   active:id===this.selected,stunned:u.stun===this.state.round,form:u.form};
   const a=this.action;
+  const form=a?.to.units[id].form||u.form;
+  const result={...fitRig(u,p,form),z:0,
+   active:id===this.selected,stunned:u.stun===this.state.round,form};
   if(!a||this.reduced)return result;
   const phase=clamp(((this.pausedAt??now)-a.start)/a.duration);
   const target=a.to.units[id];
-  result.form=target.form||u.form;
   if(target.pos!==u.pos){
    const end=this.at(target),q=ease(phase);
    if(end){result.x+=q*(end.x-p.x);result.y+=q*(end.y-p.y)-p.h*.16*Math.sin(q*Math.PI)}
@@ -176,11 +176,13 @@ export class DuelView{
   if(el&&act){
    el.classList.add('acting');
    if(!this.device.gl){
-    const strip=this.strip(before.units[actor].hero,true);
+    const art=artKey(before.units[actor],to.units[actor].form||before.units[actor].form);
+    const strip=this.strip(art,true);
     const cast=()=>{
      if(!el.isConnected||!strip.naturalWidth)return;
      const elapsed=performance.now()-this.action.start;
      if(elapsed>=duration)return;
+     el.style.setProperty('--motion','url(art/rigframes/'+art+'.webp)');
      el.style.setProperty('--y',atlasRow(k)/9*100+'%');
      el.style.setProperty('--elapsed',-Math.max(0,elapsed)+'ms');
      el.style.setProperty('--duration',duration+'ms');el.classList.add('casting');

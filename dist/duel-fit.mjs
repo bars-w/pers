@@ -3,6 +3,8 @@
 // separate normalized bounds since its camera also fits every attack.
 const bounds={
  // left min/max, right min/max, height, atlas x0,y0,x1,y1
+ form0:[-1.49,1.15,-1.18,1.46,2.58, .196,.254,.759,.769],
+ form1:[-1.09,.98,-1.29,1.09,2.90, .272,.220,.714,.761],
  0:[-.93,.77,-.68,1.30,2.24, .304,.208,.661,.867],
  1:[-.92,.96,-1.29,1.02,2.53, .241,.220,.763,.852],
  2:[-.80,1.18,-.84,1.06,2.64, .304,.231,.821,.811],
@@ -24,8 +26,9 @@ const bounds={
  54:[-1.5,1.31,-1.27,1.56,2.72, .165,.170,.812,.795],
  55:[-.91,1.67,-1.13,1.53,2.34, .321,.295,.812,.807]
 };
-export function fitRig(unit,p){
- const right=unit.pos%2===1,box=bounds[unit.hero];
+export const artKey=(unit,form=unit.form)=>form&&unit.hero<=1?'form'+unit.hero:unit.hero;
+export function fitRig(unit,p,form=unit.form){
+ const right=unit.pos%2===1,box=bounds[artKey(unit,form)];
  const left=box[right?2:0],end=box[right?3:1];
  const scale=Math.min(p.w*.99/(end-left),p.h*.87/box[4]);
  return {x:p.x-(left+end)*.5*scale,y:p.y+p.h*.39,scale,angle:right?-.32:.32};

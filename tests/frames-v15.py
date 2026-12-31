@@ -41,3 +41,20 @@ for path in outfits:
         bounds = alpha.crop((x, y, x + 168, y + 198)).getbbox()
         assert bounds and min(bounds[0], bounds[1], 168-bounds[2], 198-bounds[3]) > 0, (path, i, bounds)
 print('480 complete wardrobe frames on 20 sheets')
+
+# The two transformed silhouettes are rendered from the articulated add-ons.
+forms = re.findall(r'"\./(art/(?:stances|rigframes)/form[01]\.webp)"', (dist / 'sw.js').read_text())
+assert len(forms) == len(set(forms)) == 4
+count = 0
+for path in forms:
+    w, h, rows = (224, 264, 1) if '/stances/' in path else (112, 132, 10)
+    with Image.open(dist / path) as sheet:
+        assert sheet.size == (16*w, rows*h)
+        alpha = sheet.getchannel('A')
+    for i in range(16*rows):
+        x, y = (i % 16) * w, (i // 16) * h
+        bounds = alpha.crop((x, y, x + w, y + h)).getbbox()
+        assert bounds and min(bounds[0], bounds[1], w-bounds[2], h-bounds[3]) > 0, (path, i, bounds)
+        count += 1
+assert count == 352
+print(f'{count} complete form frames on {len(forms)} sheets')
