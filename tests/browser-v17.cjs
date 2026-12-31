@@ -4,7 +4,7 @@ const {chromium}=require('playwright-core'),http=require('node:http');
 const fs=require('node:fs'),path=require('node:path');
 const assert=require('node:assert/strict');
 const out=path.resolve(__dirname,'../out');
-const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.woff':'font/woff','.webp':'image/webp'};
+const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.woff2':'font/woff2','.webp':'image/webp'};
 const errors=[],requests=[];
 let blockArena=true,release;
 const gate=new Promise(resolve=>release=resolve);

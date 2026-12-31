@@ -20,7 +20,7 @@ const assert=require('node:assert/strict');
     intercept=null;
     if(await handle()==='fail')return r.abort();
    }
-   const mime={'.mjs':'text/javascript','.js':'text/javascript','.woff':'font/woff'};
+   const mime={'.mjs':'text/javascript','.js':'text/javascript','.woff2':'font/woff2'};
    await r.fulfill({path:path.join('dist',name),contentType:mime[path.extname(name)]});
   });
   await p.addInitScript(()=>{

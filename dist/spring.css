@@ -534,3 +534,28 @@
  #app .party .fight-now{font-size:clamp(13px,min(3.2vw,5cqh),24px);gap:.12em}
 }
 @media(prefers-reduced-motion:reduce){.city .live-rigs{transition:none}}
+/* Optional first-session route. Existing campaign, chest and level dialogs
+   remain the only places where progress and resources actually change. */
+.city .path-entry{left:2.5%;top:calc(21% + clamp(41px,6.1dvh,72px) + 52px);width:clamp(64px,23vw,94px);display:grid;justify-items:center;line-height:1.04;background:none;padding:0;border:0;box-shadow:none;filter:drop-shadow(0 3px 2px #1a0a22aa)}
+.path-entry i{font-style:normal;font-size:clamp(24px,4.2dvh,46px);width:clamp(39px,6.1dvh,70px);aspect-ratio:1;border:2px solid #fff3b1;border-radius:28%;box-shadow:inset 0 0 0 2px #c46c27,inset 0 0 0 4px #ffe290;display:grid;place-items:center;background:radial-gradient(#05abb1,#123e66 69%,#100831);color:#fff3b9;text-shadow:0 2px 3px #241937}
+.path-entry b{font-size:clamp(12px,1.63dvh,17px);margin-top:-4px;padding:4px 11px;color:#ffe9ba;background:var(--counter-art);z-index:1}
+.path-entry small{background:#241339f5;color:#ffefb9;border-radius:5px;font-weight:bold;font-size:11px;padding:3px 7px}
+.path-steps{display:flex;justify-content:space-between;text-align:center;gap:4px;font-weight:bold;font-size:13px}
+.path-steps>div{flex:1}
+.path-steps b{display:grid;place-items:center;margin:8px auto;width:36px;aspect-ratio:1;border-radius:50%;border:1px solid #9860ab;background:#1f1437}
+.path-steps .now,.path-steps .now b{border-color:#ffdf80;color:#ffdf80}
+.path-steps .done,.path-steps .done b{color:#86fac6;border-color:#86fac6}
+.path-guide p{line-height:1.45;margin:8px 0}
+.path-guide a{display:grid;place-items:center;text-align:center;text-decoration:none}
+.path-next{margin-bottom:6px}
+.loot-modal:not(.revealed) .path-next{display:none}
+@media(min-aspect-ratio:4/5){
+ .city .path-entry{top:calc(32% + clamp(41px,6.1dvh,72px) + 52px);left:3%}
+}
+@media(orientation:landscape) and (max-height:570px){
+ .city .path-entry{top:41%;left:calc(3% + 83px);width:68px}
+ .path-entry i{width:36px}.path-entry b{font-size:11px}
+}
+#app .funds .long-amount{font-size:clamp(9px,2.4vw,12px);white-space:nowrap;letter-spacing:-.3px}
+#modalRoot .modal:focus{outline:none}
+#modalRoot :is(button,a,input,select):focus-visible,#app :is(button,a,input,select):focus-visible{outline:3px solid #fff4aa;outline-offset:1px}

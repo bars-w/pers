@@ -48,6 +48,7 @@ function eventState(now=Date.now()){return {id:eventInfo(now).id,points:0,battle
 export function defaults(now=Date.now()){
  let owned=Object.fromEntries([0,1,2,3,4,5,6,7].map(i=>[i,unitDefault()])),cardBook=Object.fromEntries([0,1,2,3,4,5,6,7].map(i=>[i,24]));
  return {version:3,sky:Star.newSky(weekKey(now),dateKey(now)),insight:40,marks:60,extra:X.createExtended(now),gold:4200,gems:220,essence:85,dust:150,keys:2,honor:0,eventCoins:0,tickets:5,xp:0,trophies:0,peakTrophies:0,wins:0,battles:0,stage:1,team:[0,1,2,3],owned,cardBook,wildcards:[20,8,0,0],runes:[],chests:[],reserve:{},reserveRun:null,accountClaims:[],roadClaims:[],collectionClaims:[],
+ finishedBattle:false,openedChest:false,academy:0,
  daily:{date:dateKey(now),claimed:false,passBase:0,counters:{},rewards:[],freeChest:false,adCount:0,exchange:{}},login:{last:null,day:0,cycle:0},
  weekly:{week:weekKey(now),counters:{},claimed:[],exchange:{}},season:seasonState(now),event:eventState(now),vip:{until:0,last:null},offers:{date:dateKey(now),claimed:[]},
  history:[],achievements:[],pity:{standard:0,premium:0,rune:0},mail:[{id:'welcome-v2',title:'Добро пожаловать на арену',text:'Стартовый набор Академии и сигил мастерства.',bundle:{gold:700,essence:12,chests:{scout:1},runes:[{stat:'atk',rarity:0}],wildcards:[8,4,0,0]},claimed:false,date:now}],transactions:[],purchases:{},receipts:[],settings:{sound:true,volume:65,quality:'auto'}};
@@ -92,10 +93,14 @@ export function normalizeState(raw,now=Date.now()){
  for(let k of ['runes','chests','accountClaims','roadClaims','collectionClaims','history','achievements','mail','transactions','receipts'])if(!Array.isArray(s[k]))s[k]=base[k];
  s.cardBook=Object.fromEntries(Object.entries(s.cardBook).filter(([id])=>getBeast(id)).map(([id,n])=>[id,Math.max(0,Math.floor(Number(n)||0))]));
  s.runes=s.runes.filter(r=>r&&typeof r.id==='string'&&RUNE_STATS[r.stat]&&Number.isInteger(r.rarity)&&r.rarity>=0&&r.rarity<=3).map(r=>({...r,level:clamp(Number(r.level)||1,1,10)}));
- s.chests=s.chests.filter(c=>c&&CHESTS[c.type]&&typeof c.id==='string').slice(0,5);
+ s.chests=s.chests.filter(c=>c&&Object.hasOwn(CHESTS,c.type)&&typeof c.id==='string').slice(0,5);
  const runeIds=new Set(s.runes.map(r=>r.id)),equipped=new Set();for(let o of Object.values(s.owned))o.runes=o.runes.map((id,i)=>{if(!o.sockets[i]||!runeIds.has(id)||equipped.has(id))return null;equipped.add(id);return id;});
  if(old){s.gold+=900;s.dust+=100;s.keys+=1;s.wildcards=[Math.max(20,s.wildcards[0]),Math.max(8,s.wildcards[1]),s.wildcards[2],s.wildcards[3]];s.mail=base.mail;}
  s.daily={...base.daily,...s.daily};s.weekly={...base.weekly,...s.weekly};s.season={...base.season,...s.season};
+ s.history=s.history.filter(h=>h&&typeof h.won==='boolean').slice(0,30);
+ for(const period of [s.daily,s.weekly])period.counters={...period.counters};
+ s.finishedBattle=s.finishedBattle===true||s.history.some(h=>!h.forfeit)||s.wins>0;
+ s.openedChest=s.openedChest===true||s.weekly.counters.battleChest>0||s.daily.counters.battleChest>0;
  // Keep the advertised table of an existing pass through rollover and mail.
  if(raw.season?.id){
   s.season.table=raw.season.table===2?2:1;
@@ -288,7 +293,7 @@ export function activeChest(s,now=Date.now()){return s.chests.find(c=>c.readyAt&
 export function startChest(s,id,now=Date.now()){let c=s.chests.find(c=>c.id===id);if(!c||c.readyAt||activeChest(s,now))return false;c.readyAt=now+Math.floor(CHESTS[c.type].duration*(vipActive(s,now)?.75:1))*1000;return true;}
 export function speedCost(c,now=Date.now()){let remaining=c.readyAt?Math.max(0,Math.ceil((c.readyAt-now)/1000)):CHESTS[c.type].duration;return Math.max(1,Math.ceil(remaining/30));}
 export function speedChest(s,id,method='keys',now=Date.now()){let c=s.chests.find(x=>x.id===id);if(!c||c.readyAt&&c.readyAt<=now)return false;let cost=method==='keys'?{keys:CHESTS[c.type].keys}:{gems:speedCost(c,now)};if(!pay(s,cost,'Ускорение сундука'))return false;c.readyAt=now;return true;}
-export function openChest(s,id,now=Date.now(),rng=Math.random){let c=s.chests.find(c=>c.id===id);if(!c||!c.readyAt||c.readyAt>now)return null;let bundle=rollLoot(c.type,rng);s.chests=s.chests.filter(x=>x.id!==id);reward(s,bundle,'Боевой сундук '+CHESTS[c.type].name);track(s,'battleChest');return {type:c.type,bundle};}
+export function openChest(s,id,now=Date.now(),rng=Math.random){let c=s.chests.find(c=>c.id===id);if(!c||!c.readyAt||c.readyAt>now)return null;let bundle=rollLoot(c.type,rng);s.chests=s.chests.filter(x=>x.id!==id);reward(s,bundle,'Боевой сундук '+CHESTS[c.type].name);s.openedChest=true;track(s,'battleChest');return {type:c.type,bundle};}
 export function moveReserve(s,type){if(!s.reserve[type]||s.chests.length>=chestCapacity(s))return false;s.reserve[type]--;addChest(s,type);return true;}
 // Reserve workshop runs independently from the player's individual chest slots.
 // The save contains the exact boxes in transit, never the pre-rolled prize.
@@ -318,7 +323,7 @@ export function claimReserve(s,id,now=Date.now(),rng=Math.random){
  s.reserveRun=null;
  syncCalendar(s,now);
  reward(s,bundle,'Мастерская · сундуков '+run.types.length);
- track(s,'battleChest',run.types.length);
+ s.openedChest=true;track(s,'battleChest',run.types.length);
  return {type:run.types[0],count:run.types.length,bundle};
 }
 export function eventEntry(s){syncCalendar(s);if(!pay(s,{tickets:1},'Билет события'))return false;return true;}
@@ -368,7 +373,7 @@ export function forfeit(s,mode,round){
  s.history.length=Math.min(30,s.history.length);
 }
 export function settle(s,won,mode,round){
- syncCalendar(s);s.battles++;track(s,'play');if(mode==='arena')track(s,'arena');if(mode==='event')track(s,'event');
+ syncCalendar(s);s.finishedBattle=true;s.battles++;track(s,'play');if(mode==='arena')track(s,'arena');if(mode==='event')track(s,'event');
  if(won){s.wins++;track(s,'wins');if(mode==='campaign')s.stage++;else if(mode==='arena')s.trophies+=38;else if(mode==='event')s.trophies+=0;}else if(mode==='arena')s.trophies=Math.max(0,s.trophies-12);
  s.peakTrophies=Math.max(s.peakTrophies,s.trophies);let gold=won?260+Math.min(s.stage,30)*20:80;
  if(vipActive(s))gold=Math.round(gold*1.25);

@@ -1,3 +1,4 @@
+import {badge,guide,journey,compact} from './journey.mjs';
 import {City} from './city.mjs';
 import {showGraphics} from './graphics.mjs';
 import {SoundEffects,impactCues,musicOn} from './sfx.mjs';
@@ -54,7 +55,10 @@ function hydrate(root=document){
  for(let el of root.querySelectorAll('img[data-portrait]:not([src])'))el.src=cachedPortrait(el.dataset.portrait);
 }
 function saveNow(){M.syncCalendar(s);effects.configure(s.settings,paused);try{save(s)}catch(e){toast('Не удалось сохранить прогресс','error')}wallet();}
-function wallet(){M.syncCalendar(s);['gold','gems','essence'].forEach(k=>$('#'+k).textContent=fmt(s[k]));$('#profileLevel').textContent=playerLevel(s);$('#profileBtn').style.setProperty('--level-xp',(s.xp%240)/2.4+'%');$('.top-center').textContent=screen==='home'?'':({sky:'Созвездия',keeper:'Хранители',trial:'Испытания',progress:'Путь',events:'События',quests:'Задания',fund:'Фонд развития',offers:'Акции',pass:'Боевой пропуск',eventpass:'Пропуск события',collection:'Коллекция',team:'Отряд',shop:'Магазин',vault:'Сундуки',sanctuary:'Святилище',forge:'Кузница',choice:'Контракты'})[screen]||'';}
+function wallet(){M.syncCalendar(s);['gold','gems','essence'].forEach(k=>{
+ const el=$('#'+k),full=M.CURRENCY[k].name+' · '+fmt(s[k]);
+ el.textContent=compact(s[k]);el.classList.toggle('long-amount',el.textContent.length>5);el.parentElement.title=full;el.parentElement.setAttribute('aria-label',full);
+});$('#profileLevel').textContent=playerLevel(s);$('#profileBtn').style.setProperty('--level-xp',(s.xp%240)/2.4+'%');$('.top-center').textContent=screen==='home'?'':({sky:'Созвездия',keeper:'Хранители',trial:'Испытания',progress:'Путь',events:'События',quests:'Задания',fund:'Фонд развития',offers:'Акции',pass:'Боевой пропуск',eventpass:'Пропуск события',collection:'Коллекция',team:'Отряд',shop:'Магазин',vault:'Сундуки',sanctuary:'Святилище',forge:'Кузница',choice:'Контракты'})[screen]||'';}
 const effects=new SoundEffects();
 function sound(type='tap'){
  if(!paused&&!document.hidden)effects.play(type);
@@ -100,7 +104,7 @@ function openScreen(name,force=false){if(screen==='battle'&&!force){modal('По�
 function renderHome(){
  M.syncCalendar(s);
  $('#home').innerHTML=S.home(s);
- $('.city').insertAdjacentHTML('beforeend',Fest.cityLink(s));
+ $('.city').insertAdjacentHTML('beforeend',Fest.cityLink(s)+badge(s));
  const layer=$('.city .art-layer'),style=Star.hero(s,0).style;
  if(city&&city.quality===s.settings.quality&&city.style===style&&city.monitor===!!s.settings.monitor){
   layer.replaceWith(city.layer);
@@ -175,8 +179,23 @@ function renderTeam(){
  </section>`;
  if(!painted)animateParty();
 }
-function modal(head,body,narrow=false){city?.pause(true);if(screen==='sky'&&stage)stage.pause=true;if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='<div class="modal-shade" data-act="shade"><section class="modal '+(narrow?'narrow':'')+'" role="dialog" aria-modal="true" aria-label="'+head+'"><button class="close" data-act="close" aria-label="Закрыть">×</button><h2>'+head+'</h2>'+body+'</section></div>';hydrate($('#modalRoot'));}
-function closeModal(){city?.pause(paused);stopAccents();preparing?.cancel();preparing=null;if(screen==='sky'&&stage)stage.pause=paused;if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='';modalType='';}
+let returnFocus;
+function modal(head,body,narrow=false){
+ const root=$('#modalRoot');
+ if(!root.firstChild)returnFocus=document.activeElement;
+ city?.pause(true);
+ if(screen==='sky'&&stage)stage.pause=true;
+ if(detailStage){detailStage.dispose();detailStage=null;}
+ $('#app').inert=true;
+ root.innerHTML='<div class="modal-shade" data-act="shade"><section class="modal '+(narrow?'narrow':'')+'" role="dialog" aria-modal="true" aria-labelledby="modalHeading" tabindex="-1"><button class="close" data-act="close" aria-label="Закрыть">×</button><h2 id="modalHeading">'+head+'</h2>'+body+'</section></div>';
+ hydrate(root);
+ root.querySelector('.modal').focus({preventScroll:true});
+}
+function closeModal(){city?.pause(paused);stopAccents();preparing?.cancel();preparing=null;if(screen==='sky'&&stage)stage.pause=paused;if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='';modalType='';
+ $('#app').inert=false;
+ if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
+ returnFocus=null;
+}
 async function showDetail(id,tab=null){const greeting=modalType!=='detail'||detailId!==id;const b=getBeast(id);if(!b)return;if(detailId!==id){detailTab='level';detailId=id;}if(tab)detailTab=tab;modalType='detail';modal(detailTab==='level'&&s.owned[id]?'Улучшение героя':b.name,UI.beastDetail(s,b,detailTab));
  if(detailTab==='level'&&s.owned[id]){
   const o=s.owned[id];
@@ -297,7 +316,12 @@ function showCatalog(tab){
  $('.modal').classList.add('shop-catalog');
  if(tab==='premium')showPrices($('.modal'));
 }
+function showPath(){
+ if(screen==='battle'&&battleDone)retreat('home');
+ modal(journey(s).stage===-1?'Путь пройден':'Первые шаги',guide(s),true);
+}
 function showLoot({type,count,bundle}){
+ const {stage:step,hero}=journey(s);
  const {cards,...items}=bundle;
  const portraits=Object.entries(cards||{}).map(([id,qty])=>{
   const b=getBeast(id);
@@ -309,7 +333,8 @@ function showLoot({type,count,bundle}){
   <h3>Трофеи получены</h3>
   <ul class="loot-heroes">${portraits}</ul>
   ${rewardHTML(items)}
- </div><button class="sun loot-end" data-act="skipReveal">Пропустить</button>`,true);
+ </div>${step===2&&hero!=null?'<button class="btn full line path-next" data-act="firstLevel">Дальше · усилить героя</button>':''}
+ <button class="sun loot-end" data-act="skipReveal">Пропустить</button>`,true);
  const box=$('.modal');
  box.classList.add('loot-modal');
  const end=box.querySelector('.loot-end');
@@ -600,7 +625,15 @@ function perform(index,id){
 }
 function finishBattle(){
  if(battleDone||!battle)return;battleDone=true;busy=true;const won=battle.result===true,mode=battle.mode,r=settle(s,won,mode,battle.round);saveNow();sound(won?'win':'loss');let heading=won?'ПОБЕДА!':'ПОРАЖЕНИЕ';if(stage&&won){stage.models.filter(m=>m.u.side===0&&m.u.hp>0).forEach(m=>{m.pose='victory';m.start=performance.now();m.duration=1650})}
- let text='<div class="result-pane" style="text-align:center;margin:15px 0">'+S.icon(won?4:5)+'<div class="result-win '+(!won?'result-lose':'')+'">'+heading+'</div><p>'+(won?'Твой отряд завоевал арену.':'Улучши отряд и попробуй снова.')+'</p><div style="display:flex;justify-content:center;margin:16px 0">'+rewardHTML(r)+'</div></div>'+Fest.results(s)+'<div class="stack"><div class="result-stat"><span>Раунды</span><b>'+battle.round+'</b></div><div class="result-stat"><span>'+(mode==='event'?'Очки события':'Трофеи')+'</span><b>'+(mode==='arena'?(won?38:-12):mode==='event'?(won?35:10):0)+'</b></div><button class="btn primary full" data-act="battle" data-mode="'+mode+'">Следующий бой</button><button class="btn full" data-act="backHome">В город</button></div>';
+ const step=journey(s).stage;
+ const nextStep=step>0?'<button class="btn primary full" data-act="journey">Дальше · '+(step===1?'сундук':'улучшение')+'</button>':'';
+ const text='<div class="result-pane" style="text-align:center;margin:15px 0">'+S.icon(won?4:5)+
+  '<div class="result-win '+(!won?'result-lose':'')+'">'+heading+'</div><p>'+(won?'Твой отряд завоевал арену.':'Улучши отряд и попробуй снова.')+'</p>'+
+  '<div style="display:flex;justify-content:center;margin:16px 0">'+rewardHTML(r)+'</div></div>'+Fest.results(s)+
+  '<div class="stack"><div class="result-stat"><span>Раунды</span><b>'+battle.round+'</b></div>'+
+  '<div class="result-stat"><span>'+(mode==='event'?'Очки события':'Трофеи')+'</span><b>'+(mode==='arena'?(won?38:-12):mode==='event'?(won?35:10):0)+'</b></div>'+
+  nextStep+'<button class="btn full'+(nextStep?'':' primary')+'" data-act="battle" data-mode="'+mode+'">Следующий бой</button>'+
+  '<button class="btn full" data-act="backHome">В город</button></div>';
  const seq=sequence;waitTurn(()=>{if(seq===sequence&&screen==='battle')modal(won?'Награды получены':'Результат боя',text,true)},won?(fast?535:882):345);
 }
 function retreat(nav){if(battle&&!battleDone)M.forfeit(s,battle.mode,battle.round);battleDone=true;sequence++;battle=null;closeModal();saveNow();openScreen(nav||'home',true);}
@@ -668,7 +701,7 @@ async function handleMeta(el){
   }else fail('Подарок уже получен');break;
   case 'chestDialog':{const d=UI.chestDialog(s,id);modal(d.head,d.body,true);break;}
   case 'startChest':if(M.startChest(s,id)){closeModal();done('Таймер открытия запущен');}else fail('Уже открывается другой сундук');break;
-  case 'speedChest':if(M.speedChest(s,id,el.dataset.method)){done('Сундук готов');const d=UI.chestDialog(s,id);modal(d.head,d.body,true);}else fail();break;
+  case 'speedChest':if(M.speedChest(s,id,el.dataset.method)){refresh();sound('reward');const d=UI.chestDialog(s,id);modal(d.head,d.body,true);}else fail();break;
   case 'openChest':{let r=M.openChest(s,id);if(r){refresh();sound('wood');showLoot(r);}else fail('Сундук ещё закрыт');break;}
   case 'startReserve':if(M.startReserve(s))done('Мастерская открывает сундуки');else fail('Проверь резерв');break;
   case 'claimReserve':{
@@ -745,6 +778,20 @@ document.addEventListener('click',async e=>{
  if((a==='auto'||a==='speed')&&battleDone)return;
  if(a!=='sound'&&a!=='demo')sound();
  switch(a){
+ case 'journey':showPath();break;
+ case 'firstGift':
+ case 'firstBox':{
+  if(a==='firstGift'&&journey(s).gift&&M.freeChest(s))refresh();
+  const c=journey(s).chest;
+  if(c){const d=UI.chestDialog(s,c.id);modal(d.head,d.body,true);}
+  else showPath();
+  break;
+ }
+ case 'firstLevel':{
+  const {hero}=journey(s);
+  if(hero!=null)showDetail(hero,'level');else showPath();
+  break;
+ }
  case 'skipReveal':
   el.closest('.loot-modal').classList.add('revealed');
   el.dataset.act='close';el.textContent='Готово';break;

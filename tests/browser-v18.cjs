@@ -19,7 +19,7 @@ const assert=require('node:assert/strict');
    const u=new URL(r.request().url()),name=u.pathname==='/'?'index.html':u.pathname.slice(1);
    if(u.host!=='beast.test'||name.includes('..'))return r.abort();
    await r.fulfill({body:await fs.readFile(path.join('dist',name)),
-    contentType:{'.mjs':'text/javascript','.js':'text/javascript','.webp':'image/webp','.woff':'font/woff','.html':'text/html','.css':'text/css'}[path.extname(name)]});
+    contentType:{'.mjs':'text/javascript','.js':'text/javascript','.webp':'image/webp','.woff2':'font/woff2','.html':'text/html','.css':'text/css'}[path.extname(name)]});
   });
   await p.addInitScript(()=>{
    const animate=Element.prototype.animate;

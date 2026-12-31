@@ -1,5 +1,5 @@
-@font-face{font-family:Nunito;src:url(art/400Regular.woff);font-weight:400;font-display:swap}
-@font-face{font-family:Nunito;src:url(art/700Bold.woff);font-weight:700 1000;font-display:swap}
+@font-face{font-family:Nunito;src:url(art/400Regular.woff2);font-weight:400;font-display:swap}
+@font-face{font-family:Nunito;src:url(art/700Bold.woff2);font-weight:700 1000;font-display:swap}
 :root{--ink:#fffbff;--muted:#c9c4e6;--panel:#302859;--border:#a29ad757;--gold:#ffdf82;--mint:#ffe79d;--stroke:#b39ff351;--head:clamp(54px,8vh,78px);--foot:clamp(68px,9.2vh,92px);--violet:#c8b3ff;--deep:#17132f;--safe-bottom:env(safe-area-inset-bottom,0px);font-size:16px}
 body{font-family:Nunito,system-ui,sans-serif;background:#191531;letter-spacing:0}
 #app{background:linear-gradient(#2c2459,#191835);grid-template-rows:calc(var(--head) + env(safe-area-inset-top,0px)) minmax(0,1fr) calc(var(--foot) + var(--safe-bottom))}

@@ -17,7 +17,7 @@ const assert=require('node:assert/strict');
    if(url.host!=='beast.test')return r.abort();
    const name=url.pathname==='/'?'index.html':url.pathname.slice(1);
    if(name==='arena.mjs'&&failArena)return r.abort();
-   const mime={'.mjs':'text/javascript','.js':'text/javascript','.woff':'font/woff'};
+   const mime={'.mjs':'text/javascript','.js':'text/javascript','.woff2':'font/woff2'};
    return r.fulfill({path:path.join('dist',name),contentType:mime[path.extname(name)]});
   });
   await p.addInitScript(()=>{

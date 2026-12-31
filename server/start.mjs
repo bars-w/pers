@@ -6,7 +6,7 @@ import {Matches} from './matches.mjs';
 const web=new URL('../dist/',import.meta.url);
 const assets=new Set(JSON.parse(readFileSync(new URL('sw.js',web),'utf8').match(/const FILES=(\[[\s\S]*?\]);/)[1]));
 assets.add('./sw.js');
-const mime={'.html':'text/html; charset=utf-8','.webp':'image/webp','.woff':'font/woff','.css':'text/css','.mjs':'text/javascript','.js':'text/javascript','.mp3':'audio/mpeg'};
+const mime={'.html':'text/html; charset=utf-8','.webp':'image/webp','.woff2':'font/woff2','.css':'text/css','.mjs':'text/javascript','.js':'text/javascript','.mp3':'audio/mpeg'};
 export function serve(file,options={}){
  const arena=new Matches(file,options);
  const timer=setInterval(()=>arena.tick(),300);

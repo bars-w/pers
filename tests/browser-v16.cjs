@@ -20,7 +20,7 @@ const assert=require('node:assert/strict');
    if(useSwiftShader&&name==='graphics.mjs')body=body.toString()
     .replace('failIfMajorPerformanceCaveat:true','failIfMajorPerformanceCaveat:false')
     .replace('if(isSoftware(adapter))','if(false)');
-   await r.fulfill({body,contentType:{'.mjs':'text/javascript','.js':'text/javascript','.webp':'image/webp','.woff':'font/woff','.html':'text/html','.css':'text/css'}[path.extname(name)]});
+   await r.fulfill({body,contentType:{'.mjs':'text/javascript','.js':'text/javascript','.webp':'image/webp','.woff2':'font/woff2','.html':'text/html','.css':'text/css'}[path.extname(name)]});
   });
   const click=sel=>p.locator(sel).first().click({timeout:15000});
   const act=x=>click('[data-act="'+x+'"]:visible');
