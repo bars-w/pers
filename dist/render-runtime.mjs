@@ -1,26 +1,24 @@
+import {openDevice,releaseContext} from './graphics.mjs';
 import {frameFor,periodFor} from './cast.mjs';
 import {T} from './sculpt.mjs';
 export const QUALITY={low:{pixels:310000,dpr:1,fx:.70,fps:30,lod:-1},balanced:{pixels:650000,dpr:1.35,fx:.85,fps:60,lod:0},high:{pixels:1300000,dpr:1.75,fx:1,fps:60,lod:1}};
 const scaleFor=(w,h,cap,dpr)=>Math.min(dpr,Math.sqrt(cap/(w*h)));
 export function resolution(w,h,dpr,quality,sprite=false){
  const q=QUALITY[quality]||QUALITY.balanced;
- const factor=sprite?scaleFor(w,h,860000,Math.min(dpr,1.65)):Math.max(.45,scaleFor(w,h,q.pixels,Math.min(dpr,q.dpr)));
+ const factor=sprite?scaleFor(w,h,860000,Math.min(dpr,1.65)):scaleFor(w,h,q.pixels,Math.min(dpr,q.dpr));
  return {w:Math.max(1,Math.round(w*factor)),h:Math.max(1,Math.round(h*factor)),fx:sprite?.73:Math.min(q.fx,factor)}
 }
-export function gpuRenderer(){
- const canvas=document.createElement('canvas');
+export function gpuRenderer(device=openDevice()){
+ const {gl,canvas}=device;
+ if(!gl)return null;
  try{
-  // Reject software WebGL (SwiftShader or equivalent) instead of silently running
-  // a heavy software 3D pipeline on a smartphone.
-  const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:true,powerPreference:'high-performance',failIfMajorPerformanceCaveat:true,depth:true,stencil:false,preserveDrawingBuffer:false});
-  if(!gl)return null;
-  let debug=gl.getExtension('WEBGL_debug_renderer_info');
-  let renderer=debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'';
-  if(/swiftshader|llvmpipe|software renderer|softpipe/i.test(renderer)){gl.getExtension('WEBGL_lose_context')?.loseContext();return null}
-  const out=new T.WebGLRenderer({canvas,context:gl,alpha:true,antialias:true,powerPreference:'high-performance'});out.setPixelRatio(1);
+  const out=new T.WebGLRenderer({canvas,context:gl,alpha:true,powerPreference:'high-performance'});
+  out.setPixelRatio(1);
   out.setClearColor(0,0);out.sortObjects=true;
-  return out
- }catch{return null}
+  return out;
+ }catch{
+  device.reason='renderer';releaseContext(gl);return null;
+ }
 }
 const atlasCache=new Map(),W=112,H=132;
 // Allow space for the duelist's blade, the staff and the long scarf in every
@@ -113,17 +111,66 @@ export function makeShadowTexture(){
  g.addColorStop(0,'rgba(24,16,40,.75)');g.addColorStop(.42,'rgba(24,16,40,.55)');g.addColorStop(1,'rgba(24,16,40,0)');c.fillStyle=g;c.fillRect(0,0,64,64);
  return new T.CanvasTexture(canvas)
 }
+const round=x=>Math.round(x*100)/100;
+function times(samples){
+ const sorted=[...samples].sort((a,b)=>a-b);
+ const percentile=p=>round(sorted[Math.max(0,Math.ceil(sorted.length*p)-1)]||0);
+ return {avg:round(sorted.reduce((sum,n)=>sum+n,0)/(sorted.length||1)),p50:percentile(.5),p95:percentile(.95)};
+}
 export class FrameMeter{
  constructor(){this.reset()}
- reset(){this.samples=[];this.gpu=[];this.prev=0;this.ms=0;this.dt=0;this.lastMetric=0}
- push(now,cpu,gpu){if(this.prev&&now-this.prev<1000){this.dt+=now-this.prev;this.ms+=cpu;this.samples.push([now-this.prev,cpu]);if(this.samples.length>90)this.samples.shift()}this.prev=now;if(Number.isFinite(gpu)){this.gpu.push(gpu);if(this.gpu.length>40)this.gpu.shift()}}
- stats(){let n=this.samples.length,avg=i=>n?this.samples.reduce((a,x)=>a+x[i],0)/n:0,dt=avg(0),sort=this.samples.map(v=>v[1]).sort((a,b)=>a-b);return {fps:dt?Math.round(1000/dt*10)/10:0,cpuMs:Math.round(avg(1)*100)/100,p95Ms:sort.length?Math.round(sort[Math.floor((sort.length-1)*.95)]*100)/100:0,gpuMs:this.gpu.length?Math.round(this.gpu.reduce((a,b)=>a+b,0)/this.gpu.length*100)/100:null,samples:n}}
+ reset(){this.samples=[];this.gpu=[];this.prev=null}
+ pause(){this.prev=null}
+ push(now,cpu,gpu){
+  const dt=now-this.prev;
+  if(this.prev!==null&&dt>0&&Number.isFinite(cpu)){
+   this.samples.push([dt,cpu]);
+   if(this.samples.length>120)this.samples.shift();
+  }
+  this.prev=now;
+  if(Number.isFinite(gpu)&&gpu>=0){this.gpu.push(gpu);if(this.gpu.length>60)this.gpu.shift()}
+ }
+ stats(){
+  const frames=times(this.samples.map(v=>v[0])),cpu=times(this.samples.map(v=>v[1])),gpu=times(this.gpu);
+  return {fps:frames.avg?Math.round(10000/frames.avg)/10:0,frameP50:frames.p50,frameP95:frames.p95,
+   cpuMs:cpu.avg,p95Ms:cpu.p95,gpuMs:this.gpu.length?gpu.avg:null,gpuP95:this.gpu.length?gpu.p95:null,
+   samples:this.samples.length};
+ }
 }
-// Non-blocking GPU timer: never read a query until the driver marks it ready.
+export function meterText(backend,d){
+ const name=backend==='three-webgl2'?'WebGL2':backend==='cpu-model'?'3D · ЦП':'2D резерв';
+ return name+' · '+d.fps+' FPS · CPU '+d.cpuMs+' мс'+(d.gpuMs!==null?' · GPU '+d.gpuMs+' мс':'');
+}
+// Never stall waiting for the driver. A disjoint clock invalidates all pending samples.
 export class GpuTimer{
- constructor(gl){this.gl=gl;this.ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');this.pending=[];this.current=null}
- begin(){if(!this.ext||this.current||this.pending.length>3)return;let q=this.gl.createQuery();if(!q)return;this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT,q);this.current=q}
- end(){if(!this.current)return;this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);this.pending.push(this.current);this.current=null}
- sample(){let gl=this.gl,ext=this.ext;if(!ext||!this.pending.length)return null;let q=this.pending[0];if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))return null;this.pending.shift();let ms=gl.getParameter(ext.GPU_DISJOINT_EXT)?null:gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;gl.deleteQuery(q);return ms}
- dispose(){if(this.current)this.end();for(let q of this.pending)this.gl.deleteQuery(q);this.pending=[]}
+ constructor(gl){
+  this.gl=gl;this.pending=[];this.current=null;
+  try{this.ext=gl.getExtension('EXT_disjoint_timer_query_webgl2')}catch{this.ext=null}
+ }
+ begin(){
+  if(!this.ext||this.current||this.pending.length>=4||this.gl.isContextLost())return;
+  const q=this.gl.createQuery();if(!q)return;
+  this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT,q);this.current=q;
+ }
+ end(){
+  if(!this.current)return;
+  if(!this.gl.isContextLost()){
+   this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
+   this.pending.push(this.current);
+  }
+  this.current=null;
+ }
+ sample(){
+  const {gl,ext,pending}=this;
+  if(!ext||!pending.length||gl.isContextLost())return null;
+  if(gl.getParameter(ext.GPU_DISJOINT_EXT)){this.dispose();return null}
+  if(!gl.getQueryParameter(pending[0],gl.QUERY_RESULT_AVAILABLE))return null;
+  const q=pending.shift(),ms=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;
+  gl.deleteQuery(q);return ms;
+ }
+ dispose(){
+  this.end();
+  if(!this.gl.isContextLost())for(const q of this.pending)this.gl.deleteQuery(q);
+  this.pending.length=0;
+ }
 }

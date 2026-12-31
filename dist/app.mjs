@@ -1,3 +1,5 @@
+import {City} from './city.mjs';
+import {showGraphics} from './graphics.mjs';
 import {SoundEffects,impactCues} from './sfx.mjs';
 import {eventLabels,eventText,eventColor,accent,shimmer,turnPage,treasure,stopAccents} from './feedback.mjs';
 import * as Star from './starlight.mjs';
@@ -14,7 +16,7 @@ import {lightHeroes} from './lighting.mjs';
 import {connect,canCache,cacheEverything,host as platform} from './platform.mjs';
 const cachedPortrait=id=>'./art/faces/'+Number(id)+'.webp';
 let preparing=null,paused=false;
-let stageEpoch=0;
+let stageEpoch=0,city=null;
 function loading(host,on){if(on)host.setAttribute('aria-busy','true');else host.removeAttribute('aria-busy');}
 function whenPlaying(fn){
  if(!paused)return fn();
@@ -22,6 +24,7 @@ function whenPlaying(fn){
 }
 function resumeGame(stop){
  paused=stop;
+ city?.pause(paused||!!$('#modalRoot').children.length);
  // A slow import can otherwise spend a ticket while the page is hidden.
  if(paused&&preparing)closeModal();
  if(stage)stage.pause=paused||(screen==='sky'&&!!$('#modalRoot').children.length);
@@ -82,7 +85,7 @@ async function skyModel(host,b,style){
   host.innerHTML='<button class="btn" data-act="retrySky">Загрузить модель ещё раз</button>';
  }finally{if(active())loading(host,false)}
 }
-function openScreen(name,force=false){if(screen==='battle'&&!force){modal('Покинуть бой?','<p>Текущий бой будет завершён поражением. Прогресс сохранится.</p><div class="stack"><button class="btn warn full" data-act="retreat" data-navto="'+name+'">Покинуть арену</button><button class="btn full" data-act="close">Продолжить бой</button></div>',true);return;}stageEpoch++;if(stage){stage.dispose();stage=null;stageHost=null;}screen=name;$('#app').dataset.page=name;document.getElementById(name).scrollTop=0;$$('.screen').forEach(e=>e.classList.toggle('active',e.id===name));
+function openScreen(name,force=false){if(screen==='battle'&&!force){modal('Покинуть бой?','<p>Текущий бой будет завершён поражением. Прогресс сохранится.</p><div class="stack"><button class="btn warn full" data-act="retreat" data-navto="'+name+'">Покинуть арену</button><button class="btn full" data-act="close">Продолжить бой</button></div>',true);return;}stageEpoch++;if(name!=='home'){city?.dispose();city=null}if(stage){stage.dispose();stage=null;stageHost=null;}screen=name;$('#app').dataset.page=name;document.getElementById(name).scrollTop=0;$$('.screen').forEach(e=>e.classList.toggle('active',e.id===name));
  stopAccents();
  const tab=({keeper:'collection',forge:'collection',choice:'collection',fund:'shop',offers:'shop',
    sky:'home',pass:'home',progress:'home',quests:'home',vault:'home',events:'home',trial:'home',eventpass:'home'})[name]||name;
@@ -97,19 +100,14 @@ function renderHome(){
  M.syncCalendar(s);
  $('#home').innerHTML=S.home(s);
  $('.city').insertAdjacentHTML('beforeend',Fest.cityLink(s));
- const layer=$('.city .art-layer');
- const large=window.innerWidth>760||devicePixelRatio>=2;
- if(s.settings.quality==='high'||(large&&s.settings.quality==='auto'&&!navigator.connection?.saveData&&!['2g','slow-2g'].includes(navigator.connection?.effectiveType))){
-  const enhance=()=>{
-   if(screen!=='home'||!layer.isConnected)return;
-   const picture=new Image();picture.fetchPriority='low';picture.src='./art/dawn.webp';
-   picture.decode().then(()=>{
-    if(layer.isConnected&&screen==='home')layer.style.backgroundImage='url(./art/dawn.webp)';
-   }).catch(()=>{});
-  };
-  if(document.readyState==='complete')enhance();
-  else window.addEventListener('load',enhance,{once:true});
+ const layer=$('.city .art-layer'),style=Star.hero(s,0).style;
+ if(city&&city.quality===s.settings.quality&&city.style===style&&city.monitor===!!s.settings.monitor){
+  layer.replaceWith(city.layer);
+  city.scene?.world.invalidate();
+ }else{
+  city?.dispose();city=new City(layer,s.settings,style);
  }
+ city.pause(paused||!!$('#modalRoot').children.length);
 }
 function renderV3(name){let host=document.getElementById(name),markup='';switch(name){case 'keeper':markup=V.keeperView(s,keeperSelected);break;case 'sanctuary':markup=V.valley(s);break;case 'trial':markup=V.trialView(s);break;case 'eventpass':markup=V.eventPassView(s,eventPassPage,bridge);break;case 'fund':markup=V.fundView(s,fundPage,bridge);break;case 'offers':markup=V.offerView(s);break;case 'choice':markup=V.choiceInventory(s);break;}if(host&&markup){host.innerHTML=markup;hydrate(host);}}
 let bookPage=0,liveParty=false,storeSection='goods',visitId=null;
@@ -176,8 +174,8 @@ function renderTeam(){
  </section>`;
  if(!painted)animateParty();
 }
-function modal(head,body,narrow=false){if(screen==='sky'&&stage)stage.pause=true;if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='<div class="modal-shade" data-act="shade"><section class="modal '+(narrow?'narrow':'')+'" role="dialog" aria-modal="true" aria-label="'+head+'"><button class="close" data-act="close" aria-label="Закрыть">×</button><h2>'+head+'</h2>'+body+'</section></div>';hydrate($('#modalRoot'));}
-function closeModal(){stopAccents();preparing?.cancel();preparing=null;if(screen==='sky'&&stage)stage.pause=paused;if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='';modalType='';}
+function modal(head,body,narrow=false){city?.pause(true);if(screen==='sky'&&stage)stage.pause=true;if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='<div class="modal-shade" data-act="shade"><section class="modal '+(narrow?'narrow':'')+'" role="dialog" aria-modal="true" aria-label="'+head+'"><button class="close" data-act="close" aria-label="Закрыть">×</button><h2>'+head+'</h2>'+body+'</section></div>';hydrate($('#modalRoot'));}
+function closeModal(){city?.pause(paused);stopAccents();preparing?.cancel();preparing=null;if(screen==='sky'&&stage)stage.pause=paused;if(detailStage){detailStage.dispose();detailStage=null;}$('#modalRoot').innerHTML='';modalType='';}
 async function showDetail(id,tab=null){const greeting=modalType!=='detail'||detailId!==id;const b=getBeast(id);if(!b)return;if(detailId!==id){detailTab='level';detailId=id;}if(tab)detailTab=tab;modalType='detail';modal(detailTab==='level'&&s.owned[id]?'Улучшение героя':b.name,UI.beastDetail(s,b,detailTab));
  if(detailTab==='level'&&s.owned[id]){
   const o=s.owned[id];
@@ -425,7 +423,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
  if(e.target.id==='volume'){saveNow();sound('crystal');}
 });
-function settings(){let quality=s.settings.quality||'auto';modal('Настройки','<div class="stack preferences"><a class="btn line" href="./duel.html?play=profile">Профиль арены и повторы</a>'+(canCache?'<button class="btn line" data-act="offline">Скачать игру для офлайна · до 65 МБ</button>':'')+'<div class="panel graphics-settings"><h3>Графика</h3><div class="quality-picks">'+[['auto','Авто'],['low','Экономия'],['balanced','Баланс'],['high','Высокое']].map(([key,name])=>'<button class="btn small '+(quality===key?'primary':'')+'" data-act="graphics" data-quality="'+key+'">'+name+'</button>').join('')+'</div><p>Авто адаптирует разрешение к частоте кадров. На устройствах без WebGL2 используется лёгкий анимированный режим.</p><div class="row between"><b>Показывать FPS и нагрузку</b><button class="btn small '+(s.settings.monitor?'primary':'')+'" data-act="monitor">'+(s.settings.monitor?'Вкл':'Выкл')+'</button></div></div>'+soundPanel()+'<div class="panel"><b>Локальные данные</b><p>Игра сохраняется в браузере. Экспортируй резервную копию для переноса.</p>'+(s.rosterArchive?'<p>В архиве сохранены герои и карты из прошлого состава. Открытых героев в архиве — '+Object.keys(s.rosterArchive.owned||{}).length+'. Архив входит в экспорт.</p>':'')+'<div class="row"><button class="btn small" data-act="export">Экспорт</button><button class="btn small" data-act="import">Импорт</button></div><input id="importInput" type="file" accept=".json,application/json" hidden></div><div class="panel"><b>Сброс прогресса</b><p>Безвозвратно удалить сохранение на этом устройстве.</p><button class="btn small" data-act="resetConfirm">Сбросить</button></div></div>',true)}
+function settings(){let quality=s.settings.quality||'auto';modal('Настройки','<div class="stack preferences"><a class="btn line" href="./duel.html?play=profile">Профиль арены и повторы</a>'+(canCache?'<button class="btn line" data-act="offline">Скачать игру для офлайна · до 65 МБ</button>':'')+'<div class="panel graphics-settings"><h3>Графика</h3><div class="quality-picks">'+[['auto','Авто'],['low','Экономия'],['balanced','Баланс'],['high','Высокое']].map(([key,name])=>'<button class="btn small '+(quality===key?'primary':'')+'" data-act="graphics" data-quality="'+key+'">'+name+'</button>').join('')+'</div><p>Игра запрашивает WebGL2 с приоритетом производительности. В режиме «Авто» разрешение зависит от частоты кадров.</p><p id="graphics-report" style="white-space:pre-line" role="status"></p><div class="row between"><b>Показывать FPS и нагрузку</b><button class="btn small '+(s.settings.monitor?'primary':'')+'" data-act="monitor">'+(s.settings.monitor?'Вкл':'Выкл')+'</button></div></div>'+soundPanel()+'<div class="panel"><b>Локальные данные</b><p>Игра сохраняется в браузере. Экспортируй резервную копию для переноса.</p>'+(s.rosterArchive?'<p>В архиве сохранены герои и карты из прошлого состава. Открытых героев в архиве — '+Object.keys(s.rosterArchive.owned||{}).length+'. Архив входит в экспорт.</p>':'')+'<div class="row"><button class="btn small" data-act="export">Экспорт</button><button class="btn small" data-act="import">Импорт</button></div><input id="importInput" type="file" accept=".json,application/json" hidden></div><div class="panel"><b>Сброс прогресса</b><p>Безвозвратно удалить сохранение на этом устройстве.</p><button class="btn small" data-act="resetConfirm">Сбросить</button></div></div>',true);showGraphics($('#graphics-report'))}
 function profile(){modal('Дрессировщик','<div class="stack"><div class="panel"><div class="row between"><h3>Уровень '+playerLevel(s)+'</h3><span class="pill">'+(s.xp%240)+' / 240 XP</span></div><div style="margin-top:10px">'+fill(s.xp%240,240)+'</div></div><div class="stats-grid"><div class="stat"><small>Трофеи</small><b>'+s.trophies+'</b></div><div class="stat"><small>Победы</small><b>'+s.wins+'</b></div><div class="stat"><small>Бои</small><b>'+s.battles+'</b></div></div><div class="panel"><div class="row between"><b>'+league(s).name+' лига</b><span class="pill">♜ '+s.trophies+'</span></div><div style="margin-top:10px">'+fill(s.trophies-league(s).min,(league(s).next||league(s).min+1)-league(s).min)+'</div></div><h3>Последние бои</h3>'+(s.history.map(h=>'<div class="result-stat"><span>'+(h.won?'✓ Победа':'Поражение')+' · '+(h.mode==='arena'?'Арена':'Кампания')+'</span><span>'+h.round+' раундов</span></div>').join('')||'<p>Ты ещё не сражался.</p>')+'<button class="btn full" data-meta="wallet">Кошелёк и карточки</button><button class="btn full" data-act="settings">Настройки</button></div>',true)}
 function refresh(){saveNow();switch(screen){case 'sky':renderSky();break;case 'home':renderHome();break;case 'collection':renderCollection();break;case 'team':renderTeam();break;case 'pass':renderPass();break;case 'quests':renderQuests();break;case 'shop':renderShop();break;case 'progress':renderProgress();break;case 'events':renderEvents();break;case 'vault':renderVault();break;case 'forge':renderForge();break;default:renderV3(screen);}}
 async function startBattle(mode){
@@ -814,8 +812,8 @@ document.addEventListener('click',async e=>{
  case 'target':chooseTarget(id);break;
  case 'auto':auto=!auto;renderBattle();scheduleTurn();break;
  case 'settings':settings();break;
- case 'graphics':s.settings.quality=['auto','low','balanced','high'].includes(el.dataset.quality)?el.dataset.quality:'auto';saveNow();settings();break;
- case 'monitor':s.settings.monitor=!s.settings.monitor;saveNow();settings();break;
+ case 'graphics':s.settings.quality=['auto','low','balanced','high'].includes(el.dataset.quality)?el.dataset.quality:'auto';saveNow();if(screen==='home')renderHome();settings();break;
+ case 'monitor':s.settings.monitor=!s.settings.monitor;saveNow();if(screen==='home')renderHome();settings();break;
  case 'sound':
   s.settings.sound=!s.settings.sound;
   if(s.settings.sound&&!s.settings.volume)s.settings.volume=65;

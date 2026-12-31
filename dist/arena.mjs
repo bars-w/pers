@@ -1,8 +1,9 @@
+import {openDevice,recordBackend,releaseContext} from './graphics.mjs';
 import {T,makeCreature,animateCreature} from './creatures.mjs';
 import {frameFor,angleFor,framing} from './cast.mjs';
 import {raster} from './software.mjs';
 import {batchRig} from './gpu-rig.mjs';
-import {gpuRenderer,SpriteRenderer,QUALITY,resolution,FrameMeter,GpuTimer,makeShadowTexture} from './render-runtime.mjs';
+import {gpuRenderer,SpriteRenderer,QUALITY,resolution,FrameMeter,GpuTimer,meterText,makeShadowTexture} from './render-runtime.mjs';
 import {melee,moveFor} from './motion.mjs';
 import {capturePose,crossfade} from './choreography.mjs';
 import {stride,reach,parry} from './footwork.mjs';
@@ -21,9 +22,11 @@ export class Stage{
   this.camera=new T.PerspectiveCamera(26,1,.1,220);
   this.shadows=new T.Group();this.scene.add(this.world,this.units,this.shadows);
   this.requestedQuality=Object.hasOwn(QUALITY,quality)?quality:'auto';this.quality=this.requestedQuality==='auto'?'balanced':this.requestedQuality;this.meter=new FrameMeter();this.monitor=monitor;this.fxQuality=1;
-  this.terrain=layer(host,'terrain-art');this.floor=layer(host,'floor-fx');this.renderer=(!forceSprites&&gpuRenderer())||new SpriteRenderer();this.soft=this.renderer instanceof SpriteRenderer;this.backend=this.soft?'sprite-atlas':'three-webgl2';
+  this.device=forceSprites?{reason:'forced'}:openDevice();
+  this.terrain=layer(host,'terrain-art');this.floor=layer(host,'floor-fx');this.renderer=gpuRenderer(this.device)||new SpriteRenderer();this.soft=this.renderer instanceof SpriteRenderer;this.backend=this.soft?'sprite-atlas':'three-webgl2';
   if(this.soft)this.quality='low';else{this.gpuTimer=new GpuTimer(this.renderer.getContext());this.shadowTexture=makeShadowTexture()}
   this.host.dataset.backend=this.backend;this.host.dataset.quality=this.quality;
+  if(!this.soft)this.renderer.debug.onShaderError=()=>{this.failedShader=true};
   this.renderer.domElement.className='actors';host.append(this.renderer.domElement);
   this.fg=layer(host,'spell-fx');
   if(!this.soft){this.floor.canvas.style.display='none';this.terrain.canvas.style.display='none';this.gpuFloor=true}
@@ -40,7 +43,7 @@ export class Stage{
    for(let rec of this.models){if(rec.u.hp<=0)continue;let p=this.point(rec.m.position,1.15),d=Math.hypot((p.x-x)*1.23,p.y-y);if(d<this.size*.72&&d<best){best=d;hit=rec.id}}
    if(hit)this.onPick(hit);
   },listener);
-  if(!this.soft)canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.contextLost=true;this.switchToSprites()},listener);
+  if(!this.soft)canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.switchToSprites('lost')},listener);
   this.loop=this.loop.bind(this);this.raf=requestAnimationFrame(this.loop)
  }
  point(p,dy=0){let a=(this.scratch??=v()).copy(p);a.y+=dy;a.project(this.camera);return {x:(.5+a.x*.5)*this.w,y:(.5-a.y*.5)*this.h}}
@@ -116,15 +119,17 @@ export class Stage{
    const ring=new T.Mesh(new T.RingGeometry(.87,.91,40),new T.MeshBasicMaterial({color:0xffdc66,transparent:true,depthWrite:false,opacity:.9}));ring.rotation.x=-PI/2;ring.renderOrder=3;this.shadows.add(shadow,ring);rec.shadow=shadow;rec.ring=ring;
   }return rec
  }
- switchToSprites(){
+ switchToSprites(reason='lost'){
   if(this.soft||this.disposed)return;
-  this.gpuTimer?.dispose();this.gpuTimer=null;disposeTree(this.shadows);this.shadowTexture?.dispose();this.renderer.domElement.remove();this.renderer.dispose();const old=this.models.slice();disposeTree(this.units);
+  this.gpuTimer?.dispose();this.gpuTimer=null;disposeTree(this.shadows);this.shadowTexture?.dispose();this.renderer.domElement.remove();this.renderer.dispose();releaseContext(this.device.gl);this.device={reason};const old=this.models.slice();disposeTree(this.units);
   this.renderer=new SpriteRenderer();this.renderer.domElement.className='actors';this.host.insertBefore(this.renderer.domElement,this.fg.canvas);this.soft=true;this.gpuFloor=false;this.backend='sprite-atlas';this.quality='low';this.host.dataset.backend=this.backend;this.floor.canvas.style.display='block';this.terrain.canvas.style.display='block';
   // Preserve record identities, battle state, target ids, phase and active cast.
-  this.models=[];for(const rec of old){const next=this.create(rec.b,rec.u);Object.assign(rec,{m:next.m,atlas:next.atlas,scale:next.scale,shadow:null,ring:null});this.models[this.models.length-1]=rec}this.forceResize=true;this.resize();this.meter.reset()
+  this.models=[];for(const rec of old){const next=this.create(rec.b,rec.u);Object.assign(rec,{m:next.m,atlas:next.atlas,scale:next.scale,shadow:null,ring:null});this.models[this.models.length-1]=rec}
+  this.forceResize=true;this.resize();this.meter.reset();
+  recordBackend(this.host,this.mode==='battle'?'battle':'hero',this.backend,this.device);
  }
  diagnostics(){
-  return {backend:this.backend,quality:this.quality,...this.meter.stats(),drawCalls:this.renderer.info?.render.calls??0,triangles:this.renderer.info?.render.triangles??0,models:this.models.length,dpr:this.renderer.domElement.width/Math.max(1,this.w||1)}
+  return {backend:this.backend,reason:this.device.reason,quality:this.quality,...this.meter.stats(),drawCalls:this.renderer.info?.render.calls??0,triangles:this.renderer.info?.render.triangles??0,models:this.models.length,dpr:this.renderer.domElement.width/Math.max(1,this.w||1)}
  }
  showSingle(b,greeting=false,style='classic'){
   const same=this.models[0]?.b.id===b.id, angle=this.models[0]?.rot;
@@ -136,13 +141,19 @@ export class Stage{
   this.style=style;
   this.mode='single';this.floor.canvas.style.display='block';
   const r=this.create(b);
+  recordBackend(this.host,'hero',this.backend,this.device);
   if(same)r.rot=angle;
   this.resize();
   if(greeting&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
    Object.assign(r,{pose:'signature',start:performance.now(),duration:2160});
   }
  }
- showBattle(units,accent){this.mode='battle';this.accent=accent;for(let u of units)this.create(u.b,u);this.resize();this.start=performance.now()}
+ showBattle(units,accent){
+  this.mode='battle';this.accent=accent;
+  for(const u of units)this.create(u.b,u);
+  this.resize();this.start=performance.now();
+  recordBackend(this.host,'battle',this.backend,this.device);
+ }
  attachLabels(map){this.labels=map;this.labelsDirty=true}
  setActive(id,targets=[]){this.active=id;this.targets=targets}
  burst(id,color,type='hit',event={}){
@@ -257,7 +268,16 @@ export class Stage{
    if(this.cpuPreview)this.renderInspection();
    else this.renderer.renderStage(this,t)
   }else{
-   const measure=this.monitor||this.requestedQuality==='auto'&&this.quality!=='low';if(measure)this.gpuTimer.begin();this.renderer.render(this.scene,c);if(measure)this.gpuTimer.end()
+   const measure=this.monitor||this.requestedQuality==='auto'&&this.quality!=='low';
+   try{
+    if(measure)this.gpuTimer.begin();
+    this.renderer.render(this.scene,c);
+    if(measure)this.gpuTimer.end();
+    if(this.failedShader)this.switchToSprites('renderer');
+   }catch(error){
+    console.warn('3D rendering stopped',error);
+    this.switchToSprites(this.device.gl.isContextLost()?'lost':'renderer');
+   }
   }
  }
  // Trail points are the projected tip and guard of each moving blade.
@@ -300,14 +320,15 @@ export class Stage{
   if(!this.pause&&this.visible!==false&&!document.hidden&&now>=this.next-1){
    this.next=now+interval-.75;const a=performance.now();this.frame(now,(now-this.start)/1000);let cpu=performance.now()-a,gpu=this.gpuTimer?.sample();this.meter.push(now,cpu,gpu);
    if(now-(this.checked||0)>2200){this.checked=now;let d=this.diagnostics();
-    if(this.monitorEl)this.monitorEl.textContent=(this.cpuPreview?'3D · ЦП':this.soft?'2D резерв':'Three.js · WebGL2')+' · '+d.fps+' FPS · CPU '+d.cpuMs+' мс'+(d.gpuMs!==null?' · GPU '+d.gpuMs+' мс':'');
+    if(this.monitorEl)this.monitorEl.textContent=meterText(this.backend,d);
     if(!this.soft&&this.requestedQuality==='auto'&&this.quality!=='low'&&d.samples>12&&(d.fps<43||d.gpuMs>20||d.cpuMs>20)){this.quality=this.quality==='high'?'balanced':'low';this.applyResolution();this.meter.reset()}
    }
-  }else if(document.hidden||this.pause||this.visible===false)this.meter.prev=0;
+  }else if(document.hidden||this.pause||this.visible===false)this.meter.pause();
   this.raf=requestAnimationFrame(this.loop)
  }
  dispose(){
-  this.disposed=true;this.inputAbort.abort();this.observer.disconnect();this.intersection?.disconnect();cancelAnimationFrame(this.raf);this.gpuTimer?.dispose();this.shadowTexture?.dispose();disposeTree(this.world);disposeTree(this.units);disposeTree(this.shadows);this.renderer.dispose();this.renderer.forceContextLoss?.();
+  if(this.disposed)return;
+  this.disposed=true;this.inputAbort.abort();this.observer.disconnect();this.intersection?.disconnect();cancelAnimationFrame(this.raf);this.gpuTimer?.dispose();this.shadowTexture?.dispose();disposeTree(this.world);disposeTree(this.units);disposeTree(this.shadows);this.renderer.dispose();releaseContext(this.device.gl);this.device={};
   // A cancelled, slow load can finish after a new scene has taken over the host.
   for(const node of [this.terrain.canvas,this.floor.canvas,this.renderer.domElement,this.fg.canvas,this.monitorEl])node?.remove();
  }

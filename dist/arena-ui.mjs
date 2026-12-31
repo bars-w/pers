@@ -1,3 +1,6 @@
+import {fitAtlas} from './duel-fit.mjs';
+import {DuelView} from './duel-view.mjs';
+import {skillMark} from './sakura.mjs';
 import * as T from './tactics.mjs';
 import {load,playerLevel,save as store} from './meta.mjs';
 import {ELEMENTS} from './data.mjs';
@@ -8,6 +11,8 @@ import {SoundEffects} from './sfx.mjs';
 const $=sel=>document.querySelector(sel);
 const popup=$('#popup'),params=new URLSearchParams(location.search);
 const save=load(),fx=new SoundEffects(),team=save.team;
+const view=new DuelView($('#map'),save);
+let fast=false;
 const rand=T.rng(crypto.getRandomValues(new Uint32Array(1))[0]);
 const pick=n=>Math.floor(rand()*n);
 const button=(act,text,cls='',disabled=false)=>'<button data-cmd="'+act+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+text+'</button>';
@@ -21,6 +26,8 @@ const mode=params.get('play')||'find';
 const api='./api/arena';
 let b=T.create([team,team]),side=0,style=0,online=false,match=null,profile,queue;
 let drill=-1,counter=false;
+let timedTraining=false;
+const timedRound=()=>online||drill<0&&timedTraining;
 let selected=null,kind=null,transform=false,orders=[],history=[],cpu,deadline=0,locked=true;
 let activity=0,animating=false,paused=0,offset=0,polling=false,busy=false,warning='',attempt=null;
 let token=localStorage.arenaToken||'',currentId='',roundKey='',lastReplay=false;
@@ -39,9 +46,11 @@ function reset(){
 function show(title,html){
  popup.innerHTML=button('close','×','close')+'<h2>'+title+'</h2>'+html;
  if(!popup.open)popup.showModal();
+ localPause();
 }
 function localPause(){
  fx.configure(save.settings,document.hidden);
+ view.pause(document.hidden||!online&&popup.open);
  if(online){paused=0;return}
  if(document.hidden||popup.open){if(!paused)paused=Date.now()}
  else if(paused){deadline+=Date.now()-paused;paused=0}
@@ -67,55 +76,85 @@ function onCell(o,u,pos,owner){
 }
 function unitTile(state,owner,pos,targets){
  const u=T.cell(state,owner,pos),enemy=owner!==side;
- if(enemy&&!match&&locked)return '<div class="tile empty">···</div>';
+ if(enemy&&!match&&locked)return '<div class="tile foe empty waiting">···</div>';
  const hazard=T.alive(state,1-owner).some(v=>v.cast?.col===pos%2);
  const spot=state.field&&state.spot===pos&&(state.field!==4||state.walls[owner])&&(state.field!==5||state.beacon<state.round);
  const order=orders.findIndex(o=>o.a===u?.id);
- const tag=[u?.cast?'⚡ Удар 1':null,hazard?'⚠ Удар 1':null,spot?fieldName[state.field]+' 1':null,order>=0?'№'+(order+1):null].filter(Boolean).join(' · ');
+ const tag=[u?.cast?'⚡ Удар 1':null,hazard?'⚠ Удар 1':null,spot?fieldName[state.field]+' 1':null].filter(Boolean).join(' · ');
  const choice=targets.find(o=>onCell(o,u,pos,owner));
+ const chosen=u&&isActing()&&u.id===selected;
  const cls=['tile',enemy?'foe':'',hazard||spot&&[1,3].includes(state.field)?'threat':'',choice?'target':'',
-  u&&isActing()&&u.id===selected?'chosen':'',u?.form?(u.hero===0?'awake flame':'awake stone'):'',!u?'empty':''].join(' ');
- const open='<button class="'+cls+'" data-cell="'+owner+'-'+pos+'" '+(u?'data-unit="'+u.id+'"':'')+'>';
+  chosen?'chosen':'',u?.form?(u.hero===0?'awake flame':'awake stone'):'',!u?'empty':'',spot?'spot':''].join(' ');
+ const label=(enemy?'Соперник':'Ваш отряд')+', '+(pos<2?'передний':'задний')+' ряд, '+(pos%2?'справа':'слева');
+ const open='<button class="'+cls+'" data-cell="'+owner+'-'+pos+'" aria-pressed="'+!!chosen+'" '+
+  (u?'data-unit="'+u.id+'"':'')+'><span class="sr">'+label+'</span>';
  if(!u)return open+flag(tag,'tag')+(choice?'Сюда':'·')+'</button>';
  const h=T.hero(u),mark=ELEMENTS.find(e=>e.id===u.mark?.element);
- const status=[u.cast?'Удар '+(u.cast.col?'→':'←'):'',u.stun===state.round?'Стан':'',u.burn?'🔥'+u.burn:'',
+ const status=[u.cast?'Удар '+(u.cast.col?'→':'←'):'',u.stun===state.round?'Стан':'',u.burn?'Огонь '+u.burn:'',
   mark?mark.icon+' '+(u.mark.until-state.round+1):'',u.trap===state.round?'Ловушка':'',u.form?'Ярость '+u.form:'',
   T.canForm(state,u)?'✦ Готов':'',u.haste?'↑'+u.haste:''].filter(Boolean).join(' ');
- const combo=choice&&enemy&&typeof kind==='number'&&kind!==3&&T.hero(b.units[selected]).skills[kind].type!=='aoe'&&T.bonus(b.units[selected],u);
- const damage=choice&&enemy&&(typeof kind==='number'||kind==='burst')?Math.round(T.amount(b.units[selected],kind,u)*(kind===3?1.35:1)):0;
- const covered=damage&&state.walls[owner]&&pos===state.spot&&kind!==3&&kind!=='burst'&&T.hero(b.units[selected]).skills[kind].type!=='aoe'&&!T.melee(b.units[selected],kind);
- const forecast=covered?'Стена · 0':combo==='Затмение'?combo+(u.shield?' −щит':u.haste?' −скорость':''):combo;
- return open+flag(tag,'tag')+'<i class="actor" style="--art:url(art/stances/'+h.id+'.webp);--motion:url(art/rigframes/'+h.id+'.webp);--pace:'+periodFor(h.id)+'s"></i>'+
+ const forecast=choice&&forecastText(state,choice,u);
+ const orderFlag=order>=0?'<span class="number">'+(order+1)+'</span>':'';
+ const rage=state.forms&&[0,1].includes(h.id)&&!u.used?' <span class="rage" title="Ярость '+u.rage+' из 2">'+('◆'.repeat(u.rage)+'◇'.repeat(2-u.rage))+'</span>':'';
+ return open+flag(tag,'tag')+orderFlag+
+  '<span class="figure" aria-hidden="true" style="'+fitAtlas(h.id)+';--face:url(art/faces/'+h.id+'.webp);--art:url(art/stances/'+h.id+'.webp);--motion:url(art/rigframes/'+h.id+'.webp);--pace:'+periodFor(h.id)+'s">'+
+  '<i class="aura"></i><i class="actor"></i></span>'+
   '<span class="info"><strong><span style="color:'+h.e.color+'">'+h.e.icon+'</span> '+h.name+'</strong>'+
-  '<i style="--hp:'+u.hp/u.max*100+'%"></i><b>'+u.hp+'<em> / '+u.max+'</em></b>'+
-  '<small>ϟ '+u.energy+(u.shield?' ◈ '+u.shield:'')+(state.forms&&[0,1].includes(h.id)&&!u.used?' ✦'+u.rage:'')+'</small></span>'+
-  flag(forecast|| (damage?'≈ '+damage+' урона':status),'status')+'</button>';
+  '<i class="life" style="--hp:'+u.hp/u.max*100+'%"></i><b>'+u.hp+'<em> / '+u.max+'</em></b>'+
+  '<small>ϟ '+u.energy+(u.shield?' ◈ '+u.shield:'')+rage+'</small></span>'+
+  flag(forecast||status,forecast?'status forecast':'status')+'</button>';
+}
+// Resolve only our draft against public information. Exclude the end-of-round
+// arena pulse and other units' damage from the selected skill's estimate.
+function forecastText(state,o,target){
+ const u=state.units[o.a],k=o.k,s=T.hero(u).skills[k];
+ if(k==='shift')return 'Обмен';
+ if(k==='block')return 'Прикрыть';
+ if(k===3&&s.type==='aoe')return '≈ '+Math.round(T.amount(u,k,target)*1.35)+' · через ход';
+ if(!s&&k!=='burst')return '';
+ const draft=orders.filter(p=>p.a!==u.id).concat(o);
+ const plans=side?[[],draft]:[draft,[]];
+ const {events,frames}=T.resolve(state,plans,{capture:true});
+ let start=0;
+ for(const f of frames){
+  const turn=events.slice(start,f.end);start=f.end;
+  if(!turn.some(e=>e.kind==='act'&&e.a===u.id))continue;
+  if(turn.some(e=>e.kind==='miss'))return 'Мимо';
+  if(turn.some(e=>e.kind==='wall'))return 'Стена · 0';
+  const hit=turn.find(e=>e.t===target.id&&['damage','heal'].includes(e.kind));
+  const combo=turn.find(e=>e.kind==='combo'&&e.t===target.id);
+  if(!hit)return '';
+  return (combo?combo.msg+' ':'')+(hit.kind==='heal'?'+':'−')+hit.n+' HP';
+ }
+ return 'Нет хода';
 }
 function board(state){
  const targets=optionList().filter(o=>o.k===kind);
  const first=(state.lead+state.round-1)%2;
+ document.body.dataset.field=state.field;
  const group=(s,positions)=>positions.map(i=>unitTile(state,s,i,targets)).join('');
  $('#place').textContent=T.fields[state.field][0];
  $('#board').innerHTML=group(1-side,[2,3,0,1])+
   '<div class="seam" title="Флажок показывает приоритет при равной скорости"><span>'+(first!==side?'⚑ ':'')+'✦ '+state.gauge[1-side]+'%</span> Раунд '+state.round+' / 10 <b>'+(first===side?'⚑ ':'')+'✦ '+state.gauge[side]+'%</b></div>'+
   group(side,[0,1,2,3]);
+ view.sync(state,side,isActing()?selected:null);
 }
 function updateTime(){
  const remaining=deadline-now();
- const active=isActing()||queue;
- $('#clock').textContent=active?Math.max(0,Math.ceil(remaining/1000))+' с':'';
- $('#time').style.width=(active?Math.max(0,Math.min(1,remaining/15000))*100:0)+'%';
+ const active=timedRound()&&isActing()||queue;
+ $('#clock').textContent=active?Math.max(0,Math.ceil(remaining/1000))+' с':isActing()?'Без таймера':'';
+ $('#time').style.width=(active?Math.max(0,Math.min(1,remaining/(queue?.invite?300000:queue?5000:15000)))*100:0)+'%';
  $('#time').style.background=remaining<4000?'#ff8b67':'';
 }
 function description(u,k){
  if(k==='burst')return 'Разлом ударит по всем. Нажмите на любого врага.';
- if(k===2&&T.hero(u).skills[k].type==='aoe')return 'По всем врагам. Нажмите на любую цель. Урон до щита.';
+ if(k===2&&T.hero(u).skills[k].type==='aoe')return 'По всем врагам. Выберите врага. Прогноз учитывает щит.';
  if(k==='shift')return 'Выберите клетку на своей половине. Обмен стоит один приказ.';
  if(k==='block')return 'Выберите союзника. Первый прямой удар примет защитник.';
  const s=T.hero(u).skills[k];
  if(k===3&&s.type==='aoe')return 'Отметьте колонку. Удар в конце следующего раунда. Стан прервёт приём.';
  if(s.type==='heal')return s.name+' · Выберите союзника для лечения.';
- return s.name+' · '+(T.melee(u,k)?'Ближний бой. ':'')+'Выберите цель. Урон до щита.';
+ return s.name+' · '+(T.melee(u,k)?'Ближний бой. ':'')+'Выберите цель. Учтён щит.';
 }
 function summary(o){
  const unit=b.units[o.a];
@@ -174,7 +213,8 @@ function draw(){
    const s=typeof k==='number'&&h.skills[k],available=options.some(o=>o.k===k);
    const desc=s?['Атака',({stun:'Стан',damage:'Выпад',heal:'Лечение',shield:'Барьер'})[s.type],({aoe:'По всем',drain:'Отток',teamheal:'Помощь'})[s.type],s.type==='aoe'?'По зоне':'Спасение'][k]:T.names[k];
    const cost=s?s.cost+' ϟ':k==='burst'?b.gauge[side]+'%':icons[k];
-   return '<button class="move '+(k===kind?'picked':'')+'" style="--tone:'+(s?h.e.color:'#bf9dd7')+'" data-key="'+k+'" title="'+T.label(u,k)+'" '+(available?'':'disabled')+'>'+desc+'<small>'+cost+'</small></button>';
+   const picture=s||k==='guard'||k==='burst'?skillMark(h,k):'<i class="tactic-glyph">'+icons[k]+'</i>';
+   return '<button class="move '+(k===kind?'picked':'')+'" style="--tone:'+(s?h.e.color:'#bf9dd7')+'" data-key="'+k+'" title="'+T.label(u,k)+'" '+(available?'':'disabled')+'>'+picture+'<span>'+desc+'</span><small>'+(s||k==='burst'?cost:'')+'</small></button>';
   }).join('');
  }else actions.innerHTML=row(orders.length?orders.map(summary).join('<br>'):'Выберите бойца на поле');
  footer.innerHTML=[0,1].map(i=>{
@@ -190,6 +230,7 @@ function choose(id){
 }
 function assign(o){
  orders=orders.filter(x=>x.a!==o.a).concat([o]);
+ view.prepare([b.units[o.a].hero]);
  selected=ready().find(v=>!orders.some(x=>x.a===v.id))?.id??null;
  if(orders.length>=limit())selected=null;
  kind=null;transform=false;fx.play('crystal');
@@ -226,37 +267,46 @@ function journal(){
   [side,1-side].map(s=>'<p><b>'+(s===side?'Вы':'Соперник')+'</b> · '+(h.timeout[s]?'Пропуск':h.plans[s].map(summary).join(', ')||'Нет действий')+'</p>').join('')+
   '<p>'+eventsOf(h).map(eventText).join('<br>')+'</p></details>').join('')||'<p>События появятся после первого хода.</p>');
 }
+// Display already resolved frames. Changing speed, pausing training and
+// skipping a replay never dispatch actions or change the shared rules.
+async function waitBeat(ms,seq){
+ let last=performance.now();
+ while(ms>0&&seq===activity){
+  await sleep(Math.min(50,ms));
+  const next=performance.now();
+  if(!paused)ms-=next-last;
+  last=next;
+ }
+ return seq===activity;
+}
 async function animate(rounds,replay=false){
  const seq=++activity;
  animating=true;
  $('#form').hidden=true;$('#orders').innerHTML='';$('#actions').innerHTML=replay?row(button('skip','К итогу')):'';
- $('#clock').textContent='';
+ $('#clock').textContent='';$('#time').style.width='0';
  for(const h of rounds){
+  view.prepare(h.plans.flat().map(o=>h.before.units[o.a].hero));
   const res=T.resolve(h.before,h.plans,{timeout:h.timeout,capture:true});
-  let from=0;
+  let from=0,state=h.before;
+  board(state);
   for(const frame of res.frames){
    if(seq!==activity)return;
    const events=res.events.slice(from,frame.end);from=frame.end;
    if(!events.length)continue;
-   const main=events[0],actor=h.before.units[main.a],o=h.plans.flat().find(x=>x.a===actor.id);
-   board(frame.state);
-   $('#title').textContent=(actor.side===side?'Вы':'Соперник')+' · '+eventText(main);
-   $('#hint').textContent=events.slice(1).map(eventText).join(' · ').slice(0,83);
-   const img=$('[data-unit="'+main.a+'"] .actor');
-   if(img&&main.kind==='act'){
-    const index=typeof o?.k==='number'?o.k+1:o?.k==='burst'?6:5;
-    img.style.setProperty('--y',index/9*100+'%');img.classList.add('animate');
-   }
-   for(const e of events){
-    const target=$('[data-unit="'+e.t+'"]');
-    if(!target)continue;
-    const value={damage:'−',heal:'+',shield:'◈ +'}[e.kind];
-    if(value)target.insertAdjacentHTML('beforeend',flag(value+e.n,'float'));
-    if(e.kind==='damage'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
-     target.animate([{translate:'0'},{translate:'4px 2px'},{translate:'0'}],{duration:270});
-   }
+   const main=events.find(e=>e.kind==='act')||events[0],actor=h.before.units[main.a],o=h.plans.flat().find(x=>x.a===actor.id);
+   const length=replay?1040:Math.min(760,3410/res.frames.length);
+   const duration=(view.reduced?Math.min(340,length):length)/(fast?2:1);
+   const environment=!events.some(e=>['act','fire'].includes(e.kind));
+   $('#title').textContent=environment?'Эффекты раунда':(actor.side===side?'Вы':'Соперник')+' · '+eventText(main);
+   $('#hint').textContent=events.filter(e=>environment||e!==main).map(eventText).join(' · ');
+   view.begin(state,frame.state,events,o,duration);
+   if(!await waitBeat(duration*.47,seq))return;
+   view.impact();
    fx.play(events.some(x=>x.kind==='block'||x.kind==='shield')?'metal':T.hero(actor).element);
-   await sleep(replay?800:Math.min(590,3450/res.frames.length));
+   if(!await waitBeat(duration*.53,seq))return;
+   view.clear();
+   state=frame.state;
+   board(state);
   }
  }
  if(seq!==activity)return;
@@ -302,8 +352,9 @@ function profileMenu(){
  const links=(!online||ended())?'<a href="./duel.html?play=train">Тренировка с ИИ</a><a href="./duel.html?play=invite">Пригласить друга</a>':'';
  show(online?'Дуэль · время идёт':'Тренировка · пауза',local+
   (online?'<p>Уровень '+profile.level+' · '+(profileEnabled?'Пилот · рейтинг '+profile.rating+' · Медали '+profile.medals:'Без рейтинга')+'</p>':'')+
+  (!online&&drill<0&&!ended()?button('timer',timedTraining?'Убрать таймер':'Включить таймер · 15 с'):'')+
   (history.length&&!online?button('rewind','Переиграть последний раунд'):'')+
-  button('rules','Все правила и связки')+links+
+  button('rules','Все правила и связки')+button('graphics','Графика и FPS')+links+
   (!online?'<h3>Задачи · двое против троих</h3>'+drills.map((d,i)=>button('drill'+i,d.name)+(drill===i?button('counter',counter?'Вернуть первый ход ИИ':'Сыграть против ответа ИИ'):'')).join(''):'')+
   (token?button('profile','Сетевой профиль'):'')+button('exit','Завершить и выйти'));
  localPause();
@@ -415,7 +466,15 @@ document.addEventListener('click',async e=>{
  if(cmd==='close'){if(mode==='profile'&&!match)location.replace('./');popup.close();return}
  if(cmd==='home')return location.replace('./');
  if(cmd==='again')return location.replace(!online&&mode==='train'?'./duel.html?play=train':'./duel.html');
- if(cmd==='skip'){activity++;animating=false;reset();draw();return}
+ if(cmd==='graphics'){
+  show('Графика','<p id="device-info" style="white-space:pre-line"></p>'+button('more','Назад'));
+  $('#device-info').textContent=view.details();return;
+ }
+ if(cmd==='timer'&&!online&&drill<0){
+  timedTraining=!timedTraining;deadline=Date.now()+15000;paused=Date.now();popup.close();updateTime();return;
+ }
+ if(cmd==='speed'){fast=!fast;el.textContent=fast?'×2':'×1';el.setAttribute('aria-pressed',String(fast));return}
+ if(cmd==='skip'){activity++;view.clear();animating=false;reset();draw();return}
  if(cmd==='leave'){
   if(!match&&!queue)return location.replace('./');
   if(ended()||!online||queue)return queue?send('cancel'):location.replace('./');
@@ -440,7 +499,7 @@ document.addEventListener('click',async e=>{
   }}
   catch{$('#restore').value='';$('#restore').placeholder='Проверьте код'}return;
  }
- if(cmd==='journal'){journal();localPause();return}
+ if(cmd==='journal'){journal();return}
  if(cmd==='copy'){
   const url=location.origin+location.pathname+'#'+queue.invite;
   try{await navigator.clipboard.writeText(url);el.textContent='Ссылка скопирована'}
@@ -453,6 +512,9 @@ document.addEventListener('click',async e=>{
   return send('status',{match:cmd.slice(7)});
  }
  if(cmd==='rematch')return send('rematch');
+ if(animating&&!online&&(['rewind','counter'].includes(cmd)||cmd.startsWith('drill'))){
+  activity++;view.clear();animating=false;
+ }
  if(animating)return;
  if(!online&&(cmd.startsWith('drill')||cmd==='counter')){
   if(cmd==='counter')counter=!counter;
@@ -476,7 +538,7 @@ setInterval(()=>{
  if(animating||paused)return;
  if(online&&match?.playing&&!locked&&now()>=match.start&&$('#title').textContent==='Синхронизация')draw();
  updateTime();
- if(!online&&isActing()&&(now()>=deadline||!limit()))confirm(true);
+ if(!online&&isActing()&&(timedRound()&&now()>=deadline||!limit()))confirm(true);
 },160);
 setInterval(()=>{if(polling&&!busy&&!animating)send('status')},650);
 boot();

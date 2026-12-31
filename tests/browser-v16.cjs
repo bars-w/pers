@@ -17,9 +17,9 @@ const assert=require('node:assert/strict');
    if(u.host!=='beast.test'||name.includes('..'))return r.abort();
    let body=await fs.readFile(name==='standalone.html'?'design/build-v16/showroom.html':path.join('dist',name));
    // Override only the test response. The production renderer rejects software GL.
-   if(useSwiftShader&&name==='render-runtime.mjs')body=body.toString()
+   if(useSwiftShader&&name==='graphics.mjs')body=body.toString()
     .replace('failIfMajorPerformanceCaveat:true','failIfMajorPerformanceCaveat:false')
-    .replace('if(/swiftshader|','if(false&&/swiftshader|');
+    .replace('if(isSoftware(adapter))','if(false)');
    await r.fulfill({body,contentType:{'.mjs':'text/javascript','.js':'text/javascript','.webp':'image/webp','.woff':'font/woff','.html':'text/html','.css':'text/css'}[path.extname(name)]});
   });
   const click=sel=>p.locator(sel).first().click({timeout:15000});

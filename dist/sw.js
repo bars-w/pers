@@ -1,10 +1,20 @@
 // Everything in FILES is cacheable. Only the small city shell is required on install.
 const PREFIX='beastbreak@'+self.registration.scope+'#';
-const CACHE=PREFIX+'v21.0.0';
+const CACHE=PREFIX+'v22.0.0';
 const FILES=[
  "./",
  "./app.mjs",
+ "./graphics.mjs",
+ "./city.mjs",
+ "./terrace.mjs",
+ "./art/terrace.webp",
+ "./art/terrace-wide.webp",
  "./duel.html",
+ "./awaken.mjs",
+ "./duel-view.mjs",
+ "./duel-fit.mjs",
+ "./move-set.mjs",
+ "./live-rigs.mjs",
  "./duel.css",
  "./arena-ui.mjs",
  "./tactics.mjs",
@@ -287,7 +297,7 @@ const FILES=[
  "./art/shade/6.mjs",
  "./art/shade/7.mjs"
 ];
-const SHELL=['./index.html', './style.css', './meta.css', './game-v3.css', './sakura.css', './dawn.css', './imperial.css', './festival.css', './spring.css', './app.mjs', './sfx.mjs', './feedback.mjs', './lighting.mjs', './platform.mjs', './art/avatar.webp', './art/city.webp', './art/tokens.webp', './art/navigation.webp', './art/400Regular.woff', './art/700Bold.woff', './starlight.mjs', './festival-ui.mjs', './cast.mjs', './sakura.mjs', './systems.mjs', './systems-ui.mjs', './meta.mjs', './meta-ui.mjs', './data.mjs', './battle.mjs', './reward-ui.mjs', './art/title.webp', './art/counter.webp', './art/engage.webp'];
+const SHELL=['./index.html', './style.css', './meta.css', './game-v3.css', './sakura.css', './dawn.css', './imperial.css', './festival.css', './spring.css', './app.mjs', './graphics.mjs', './city.mjs', './sfx.mjs', './feedback.mjs', './lighting.mjs', './platform.mjs', './art/avatar.webp', './art/city.webp', './art/tokens.webp', './art/navigation.webp', './art/400Regular.woff', './art/700Bold.woff', './starlight.mjs', './festival-ui.mjs', './cast.mjs', './sakura.mjs', './systems.mjs', './systems-ui.mjs', './meta.mjs', './meta-ui.mjs', './data.mjs', './battle.mjs', './reward-ui.mjs', './art/title.webp', './art/counter.webp', './art/engage.webp'];
 const url=f=>new URL(f,self.registration.scope).href;
 const catalogue=new Set(FILES.map(url));
 const pending=new Map();

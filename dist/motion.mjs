@@ -4,16 +4,8 @@ import {animateLead} from './choreography.mjs';
 const {sin,cos,PI}=Math, clamp=x=>Math.max(0,Math.min(x,1));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
 const hit=(p,a,b,c)=>ease((p-a)/(b-a))*(1-ease((p-b)/(c-b)));
-export function moveFor(b,index){
- if(index==='guard')return 'guard';
- if(index==='burst')return 'nova';
- let sk=b.skills[index];
- if(index===3)return {ember:'inferno',wind:'cyclone',volt:'thunder',tide:'tide',lumen:'radiance',shade:'eclipse',terra:'quake'}[b.element];
- if(index===2)return {aoe:'sweep',drain:'siphon',teamheal:'bloom'}[sk.type];
- if(index===1)return {damage:'pounce',stun:'bind',shield:'slam',heal:'bless'}[sk.type];
- return {assault:'slash',tank:'punch',control:'claw',support:'spark'}[b.role]
-}
-export const melee=new Set(['punch','slash','pounce','slam','claw']);
+import {moveFor,melee} from './move-set.mjs';
+export {moveFor,melee};
 export function animateCreature(root,t,{pose='idle',phase:p=0,active=false,travel=0,stunned=false,loop=false}={}){
  const {head,waist,body,arms,hands,legs,boots,ears,eyes,skirts,tails,streamers,wings,D}=root.userData.rig;
  if(root.userData.rig.starArc)animateOrnament(root.userData.rig,t,pose,p,loop);

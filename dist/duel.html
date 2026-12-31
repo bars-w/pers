@@ -3,18 +3,19 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#191329"><link rel="icon" href="./art/avatar.webp">
 <title>Арена · BEAST//BREAK</title><link rel="stylesheet" href="./duel.css">
+<script type="importmap">{"imports":{"./art/costume-shading.mjs":"./lighting.mjs"}}</script>
 </head><body>
 <main>
 <section id="field">
 <header><button id="leave" aria-label="В город">‹</button><div><strong id="place">Арена</strong><small id="rival">Подключение…</small></div>
-<button id="journal" aria-label="Журнал боя">Ходы</button><button id="more" aria-label="Меню арены">•••</button></header>
-<div id="board"></div>
+<button id="speed" aria-label="Скорость анимации" aria-pressed="false">×1</button><button id="journal" aria-label="Журнал боя">Ходы</button><button id="more" aria-label="Меню арены">•••</button></header>
+<div id="map"><div id="board" aria-label="Поле боя"></div><div class="echoes" aria-hidden="true"></div></div>
 </section>
 <section id="panel">
 <div class="line"><strong id="title">Ваш отряд</strong><button id="form" hidden>Ярость</button><span id="clock"></span></div>
 <div class="bar"><i id="time"></i></div>
 <div id="hint" role="status">Готовим поле…</div>
-<div id="actions"></div>
+<div id="actions" aria-label="Действия"></div>
 <div id="orders"></div>
 </section>
 </main>

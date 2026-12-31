@@ -523,3 +523,14 @@
  #app .duel-links>*{font-size:11px;min-height:28px;padding:2px}
 }
 #app .team-links a.strategy{min-height:36px;padding:3px 12px;border:1px solid #ffdc72;border-radius:12px;background:linear-gradient(#ffab23,#c64406);font-size:clamp(12px,2.1cqh,17px);white-space:nowrap;text-shadow:0 2px 2px #832602}
+
+/* Live city, with the original illustration visible until the first GPU frame. */
+.city .live-rigs{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;transition:opacity .42s ease-in}
+.city .has-rigs .live-rigs{opacity:1}
+.city-meter{position:absolute;top:17%;left:50%;translate:-50% 0;background:#100b20dd;color:#ffebbe;font-size:10px;padding:3px 6px;max-width:70%;border-radius:8px;pointer-events:none}
+#app .party .fight-now{font-size:clamp(17px,min(7.5vw,4.35cqh),34px);white-space:nowrap;gap:.32em;line-height:1}
+#app .party .fight-now .paint{width:.9em}
+@media (orientation:landscape) and (max-height:570px){
+ #app .party .fight-now{font-size:clamp(13px,min(3.2vw,5cqh),24px);gap:.12em}
+}
+@media(prefers-reduced-motion:reduce){.city .live-rigs{transition:none}}

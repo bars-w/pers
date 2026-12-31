@@ -3,7 +3,7 @@ import baked from '../dist/art/costume-shading.mjs';
 // Use an import map to keep Three.js and its shared classes singletons.
 import {readFileSync,writeFileSync} from 'node:fs';
 const read=(path,enc='utf8')=>readFileSync(new URL('../dist/'+path,import.meta.url),enc);
-const modules=['vendor/three.core.min.js','vendor/three.module.min.js','sculpt.mjs','ornaments.mjs','cast.mjs','heraldry.mjs','bestiary.mjs','visage.mjs','insignia.mjs','wild-motion.mjs','drape.mjs','silk.mjs','brocade.mjs','relics.mjs','footwork.mjs','duel.mjs','choreography.mjs','motion.mjs',
+const modules=['vendor/three.core.min.js','vendor/three.module.min.js','sculpt.mjs','ornaments.mjs','cast.mjs','heraldry.mjs','bestiary.mjs','visage.mjs','insignia.mjs','wild-motion.mjs','drape.mjs','silk.mjs','brocade.mjs','relics.mjs','footwork.mjs','duel.mjs','choreography.mjs','motion.mjs','move-set.mjs','graphics.mjs',
  'art/costume-shading.mjs','portrait-sculpt.mjs','atelier.mjs','creatures.mjs','software.mjs','gpu-rig.mjs','render-runtime.mjs','data.mjs'];
 // The file:// showroom already embeds the combined table.
 const imports={'bb/lighting.mjs':'data:text/javascript,export%20async%20function%20lightHeroes()%7B%7D'};
