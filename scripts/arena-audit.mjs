@@ -3,18 +3,27 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {pathToFileURL} from 'node:url';
 import {resolve,VERSION} from '../dist/tactics.mjs';
+import {RATING_START} from '../server/rating.mjs';
 
 export function audit(db){
  const report={version:VERSION,matches:0,rounds:0,accounts:0,levels:{},matchesByMode:{}};
+ const durations=new Map();
  const rewards=db.prepare('SELECT * FROM ledger WHERE match=? AND account=?');
  for(const row of db.prepare('SELECT data FROM matches WHERE closed>0').iterate()){
   const m=JSON.parse(row.data);
-  const group=report.matchesByMode[m.mode]??={matched:0,completed:0,abandoned:0,cancelled:0,rematchRequests:0};
+  const group=report.matchesByMode[m.mode]??={matched:0,completed:0,abandoned:0,cancelled:0,rematchRequests:0,mutualRematches:0};
   report.matches++;group.matched++;
   group.rematchRequests+=m.rematch.length;
+  if(m.rematch.length===2)group.mutualRematches++;
+  if(!durations.has(group))durations.set(group,[]);
   if(m.end.winner===3)group.cancelled++;
-  else if(m.end.reason==='Итог')group.completed++;
-  else group.abandoned++;
+  else if(m.end.reason==='Итог'){
+   group.completed++;
+   // Start at mutual readiness. Queuing and abandoned games would skew
+   // the phone test. Older records may lack the first-round timestamp.
+   if(Number.isSafeInteger(m.started)&&m.started<=m.end.at)
+    durations.get(group).push(m.end.at-m.started);
+  }else group.abandoned++;
   let current=m.history[0]?.before??m.state;
   if(current.version!==VERSION)throw Error('Use the matching version of the simulation');
   for(const h of m.history){
@@ -40,10 +49,16 @@ export function audit(db){
   }
   assert.equal(net,0);
  }
+ for(const [group,values] of durations){
+  values.sort((a,b)=>a-b);
+  const n=group.timed=values.length;
+  group.medianMs=n?(values[Math.floor((n-1)/2)]+values[Math.floor(n/2)])/2:null;
+  group.p95Ms=n?values[Math.ceil(.95*n)-1]:null;
+ }
  const totals=db.prepare('SELECT sum(medals) AS medals,sum(CASE WHEN season=? THEN delta ELSE 0 END) AS delta FROM ledger WHERE account=?');
  for(const row of db.prepare('SELECT data FROM profiles').iterate()){
   const p=JSON.parse(row.data),t=totals.get(p.season,p.id);
-  assert.equal(p.medals,t.medals??0);assert.equal(p.rating,1000+(t.delta??0));
+  assert.equal(p.medals,t.medals??0);assert.equal(p.rating,RATING_START+(t.delta??0));
   report.accounts++;
  }
  assert.equal(db.prepare('SELECT 1 FROM ledger GROUP BY account, CAST(at/86400000 AS INTEGER) HAVING sum(medals)>20 LIMIT 1').get(),undefined);

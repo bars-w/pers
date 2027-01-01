@@ -1,0 +1,47 @@
+{
+  "fixture": "synthetic",
+  "immediateConcessions": {
+    "pilot": 0,
+    "trial": 0
+  },
+  "first": {
+    "season": 710,
+    "matches": 8,
+    "bot": 1,
+    "friend": 1,
+    "cancelled": 1,
+    "noOrders": 4,
+    "repeat": 0,
+    "rated": 1,
+    "draws": 0,
+    "surrenders": 1,
+    "timeouts": 0,
+    "pointsTransferred": 12,
+    "oneWayPairs": 0,
+    "players": 4,
+    "calibrated": 0,
+    "review": 1,
+    "min": 988,
+    "max": 1012
+  },
+  "second": {
+    "season": 711,
+    "matches": 1,
+    "bot": 0,
+    "friend": 0,
+    "cancelled": 0,
+    "noOrders": 0,
+    "repeat": 0,
+    "rated": 1,
+    "draws": 0,
+    "surrenders": 1,
+    "timeouts": 0,
+    "pointsTransferred": 12,
+    "oneWayPairs": 0,
+    "players": 2,
+    "calibrated": 0,
+    "review": 0,
+    "min": 988,
+    "max": 1012
+  }
+}

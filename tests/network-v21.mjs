@@ -135,6 +135,8 @@ if(process.argv.includes('--stress')){
   assert.notEqual(m.id,match);assert.equal(m.mode,'friend');
   assert.equal(api(a,'leave',{match:m.id}).match.end.winner,3);
   m=pair(a,second);
+  // A disconnect after an actual played round is still a rated loss.
+  submit(a,m,guard);m=submit(second,m,defend).match;
   now=m.deadline;
   assert.throws(()=>submit(a,m,guard));
   m=status(a).match;
@@ -148,8 +150,10 @@ if(process.argv.includes('--stress')){
   assert.equal(status(a,m.id).profile.rating,988);
   for(let n=0;n<3;n++){
    m=pair(a,second);
+   submit(a,m,guard);submit(second,m,defend);
    const end=api(a,'leave',{match:m.id}).match.end;
    if(n===2)assert.equal(end.rewards[0].change,0);
+   else assert(end.rewards[0].change<0);
   }
   now+=day;
   m=pair(a,second);
@@ -157,7 +161,8 @@ if(process.argv.includes('--stress')){
   raw.state.round=10;raw.state.field=0;db.save(raw);
   m=status(a).match;
   submit(a,m,guard);
-  assert.equal(submit(second,m,defend).match.end.winner,2);
+  const draw=submit(second,m,defend).match;
+  assert.equal(draw.end.winner,2);
   now+=28*day;
   assert.equal(status(a).profile.rating,1000);
   assert(api(a,'find',{team}).queue);
@@ -265,18 +270,29 @@ if(process.argv.includes('--stress')){
   api(holder,'leave',{match:forms.id});
   assert.equal(pair(holder,attacker).state.forms,false);
   api(holder,'leave',{match:status(holder).match.id});
-  const x=login();
+  const x=login(),durations=[draw.end.at-draw.start];
   function earn(){
    const y=login();
    const id=db.sql('SELECT id FROM profiles ORDER BY rowid DESC LIMIT 1').get().id;
    const opponent=db.profile(id);opponent.games=(status(x).profile.level-1)*5;db.update(opponent);
-   play(x,y,pair(x,y));
+   const paired=pair(x,y),finished=play(x,y,paired);
+   durations.push(finished.end.at-paired.start);
   }
   for(let n=0;n<21;n++)earn();
   assert.equal(status(x).profile.medals,20);
+  durations.sort((a,b)=>a-b);
+  assert.equal(audit(db.db).matchesByMode.public.medianMs,(durations[10]+durations[11])/2);
   now+=day;
   earn();assert(status(x).profile.medals>20);
-  assert(audit(db.db).rounds>100);
+  const report=audit(db.db);
+  assert(report.rounds>100);
+  const stats=report.matchesByMode.public;
+  assert.equal(stats.timed,23);
+  durations.sort((a,b)=>a-b);
+  assert.equal(stats.medianMs,durations[11]);
+  assert.equal(stats.p95Ms,durations[21]);
+  assert.equal(report.matchesByMode.friend.timed,0);
+  assert.equal(report.matchesByMode.friend.medianMs,null);
   now+=31*day;
   assert.throws(()=>status(viewer,sync.id));
   assert.deepEqual(status(viewer).profile.history,[]);

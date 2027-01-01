@@ -1,3 +1,4 @@
+import {RATING_START,PAIR_LIMIT,ratingDelta,unplayedLoss} from './rating.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes,randomInt,createHash} from 'node:crypto';
 import {rng,create,validTeam,power,botTeam,valid,resolve,plan,free,fallback,VERSION} from '../dist/tactics.mjs';
@@ -15,7 +16,6 @@ const compatible=(x,y)=>x.level===y.level&&Math.max(x.power,y.power)<=Math.min(x
 const active=m=>!m.end;
 const isReady=m=>m.ready.every(Boolean);
 const waits=(m,i)=>m.state.units.some(u=>u.side===i&&free(m.state,u));
-const RATING_START=1000;
 const queuedFor=q=>q.invite?300000:5000;
 // Keep only the next server-side transition in the index. A client polling an
 // unrelated game should never deserialize this one's combat log.
@@ -155,9 +155,9 @@ export class Matches{
   m.end={at:now,winner,reason,rewards:[]};
   m.pending=[null,null];
   const players=m.ids.map(id=>id&&this.get('profiles',id));
-  const rated=m.ranked&&this.ranked&&winner!==3;
-  const repeat=rated&&this.sql('SELECT COUNT(*) AS n FROM ledger WHERE account=? AND opponent=? AND at>? AND rated=1').get(m.ids[0],m.ids[1],now-DAY).n>=3;
-  const delta=!rated||repeat?0:Math.round(24*((winner===2?.5:winner===0?1:0)-1/(1+10**((players[1].rating-players[0].rating)/400))));
+  const rated=m.ranked&&this.ranked&&winner!==3&&!unplayedLoss(m);
+  const repeat=rated&&this.sql('SELECT COUNT(*) AS n FROM ledger WHERE account=? AND opponent=? AND at>? AND rated=1').get(m.ids[0],m.ids[1],now-DAY).n>=PAIR_LIMIT;
+  const delta=!rated||repeat?0:ratingDelta(players[0].rating,players[1].rating,winner);
   for(const [i,p] of players.entries())if(p){
    const completed=m.history.length>=2&&winner!==3&&m.mode!=='friend'&&reason==='Итог';
    const earned=this.sql('SELECT coalesce(sum(medals),0) AS total FROM ledger WHERE account=? AND at>=?').get(p.id,Math.floor(now/DAY)*DAY).total;
