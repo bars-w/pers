@@ -1,3 +1,5 @@
+import {counters} from "./counters.mjs";
+import * as Series from './series.mjs';
 import {access,accountPanel,mayImport,storageError} from './arena-profile.mjs';
 import {fitAtlas,artKey} from './duel-fit.mjs';
 import {DuelView} from './duel-view.mjs';
@@ -198,6 +200,7 @@ function render(){
  actions.classList.toggle('intro',intro&&!!u&&isActing());
  const menu=$('#mode');
  menu.disabled=online||locked;
+ if(!online&&config?.series)$('#place').textContent=(config.series.rows.length+1)+'/10 · '+field[0];
  if(drill>=0&&!online)$('#place').textContent=drills[drill].name;
  $('#rival').textContent=online?(match?(match.mode==='bot'?'ИИ · '+T.styles[match.style]:match.mode==='friend'?'Дружеская дуэль':'Игрок')+' · Ур. '+match.levels[1-side]:'Сетевая арена'):locked?'Подключение…':drill>=0?field[0]+' · ИИ'+(counter?' · ответ':''):'Тренировка · ИИ · '+T.styles[style];
  menu.setAttribute('aria-label',$('#place').textContent+' · '+$('#rival').textContent+(menu.disabled?'':drill>=0?' · Школа арены':' · Настроить тренировку'));
@@ -231,6 +234,12 @@ function render(){
   hint.textContent=warning||[match?.end?.reason,pivot?eventText(pivot):'Раундов сыграно · '+history.length].filter(Boolean).join(' · ');
   actions.innerHTML=row((reward?'Рейтинг '+(reward.change>=0?'+':'')+reward.change+' · Медали +'+reward.medals+'<br>':'')+
     (last?button('replay','Повтор')+(!online?button('journal','Разбор'):''):'')+(!online&&last?button('rewind','Переиграть раунд'):''));
+  if(!online&&config?.series){
+   const n=config.series.rows.length+1;
+   footer.innerHTML=button('home','В город')+button('journal','Разбор')+
+    button('seriesResult',n===10?'Итоги':'Далее '+(n+1)+'/10','gold');
+   return;
+  }
   footer.innerHTML=button('home','В город')+(online?button('journal','Разбор'):button('restart','Реванш'))+
     (online&&match.mode!=='bot'&&!lastReplay?button('rematch',match.wants?'Ждём…':'Реванш','gold',match.wants):button('again','Ещё бой','gold'));return;
  }
@@ -467,13 +476,34 @@ function profileMenu(){
 function school(){
  show('Школа арены',Guide.school(stars,drill)+button('configure','Свободная тренировка'));
 }
+function seriesResult(){
+ const rows=[...config.series.rows,Series.result(config,b,history)];
+ const stats=Series.summary(rows),last=rows.length===10;
+ const progress='Победы · '+stats.wins+'　Ничьи · '+stats.draws+'　Поражения · '+stats.losses;
+ const changes=stats.reasons.map((n,i)=>i&&n?'<p>'+Series.reasons[i]+' · '+n+'</p>':'').join('');
+ const variants=config.series.axis==='field'?T.fields.map(f=>f[0]):T.styles;
+ const breakdown=rows.map((r,i)=>{
+  const variant=variants[(config[config.series.axis]+i-rows.length+1+10*variants.length)%variants.length];
+  const repeated=rows.findIndex(x=>x.opening===r.opening);
+  const note=repeated===i?'Новое начало':'Как в бою '+(repeated+1);
+  return '<p><b>'+(i+1)+' · '+variant+' · '+['Победа','Поражение','Ничья'][r.winner]+'</b><br>'+note+' · Раундов '+r.rounds+'</p>';
+ }).join('');
+ const next=last?'':config.series.axis==='field'?T.fields[(b.field+1)%T.fields.length][0]:T.styles[(style+1)%T.styles.length];
+ show('Серия · '+rows.length+' / 10','<p>'+progress+'</p><p>Разных начал за первые два раунда · '+stats.openings+'</p>'+
+  '<details><summary>Сравнить бои</summary>'+breakdown+'</details>'+
+  (last?changes+button('freeAfter','Свободная тренировка')+button('home','В город'):
+   '<p>Следующий бой · '+next+'</p><h3>Что повлияло на выбор ходов?</h3>'+
+   Series.reasons.map((label,i)=>button('reason-'+i,i?label:'Продолжить без ответа',i?'':'gold')).join('')));
+}
 function configure(reset=false){
  const top=popup.scrollTop,focus=popup.querySelector(':focus-visible')?.dataset.cmd;
  if(reset){
-  custom=drill<0?{...config}:Practice.sparring(team);
+  custom=drill<0?Practice.sparring(config.team,config):Practice.sparring(team);
   optionsTimer=timedTraining;
  }
- show('Свободная тренировка',Guide.setup(custom,optionsTimer)+button('school','Школа арены'));
+ show('Свободная тренировка',Guide.setup(custom,optionsTimer)+
+  '<h3>Серия из 10 боёв</h3><p>Оба отряда остаются прежними. Меняется только выбранное условие. Результаты хранятся в этой вкладке до смены тренировки.</p>'+
+  button('series-field','Менять арену')+button('series-style','Менять стиль ИИ')+button('school','Школа арены'));
  if(!reset){
   popup.scrollTop=top;
   if(focus)popup.querySelector('[data-cmd="'+focus+'"]')?.focus({preventScroll:true});
@@ -551,6 +581,7 @@ function rules(){
   '<p>Перехват защищает союзника в той же колонке от одного прямого удара. Контратака отвечает на первый ближний удар. Два пропуска подряд в сети — поражение.</p>'+
   '<p>Огонь + ветер разносит горение. Вода + земля задерживает перемещение. Свет + тьма снимает усиление. Вода + молния бьёт соседа по ряду. Земля + огонь снимает половину щита.</p>'+
   '<p>В тренировке и тестовых дуэлях с формами Искра и Брум за два деления ярости могут сменить форму на два раунда. Перехватывайте, срывайте удар или завершайте связки. Искра делит базовый удар по ряду, Брум перехватывает через колонку.</p>'+
+  '<h3>Как ответить сопернику</h3>'+T.alive(b,1-side).map(u=>'<details><summary>'+name(u.id)+' · '+T.hero(u).skills[1].name+'</summary><p>'+counters[u.hero]+'</p></details>').join('')+'<h3>Ваши приёмы</h3>'+
   T.alive(b,side).map(u=>'<details><summary>'+name(u.id)+'</summary>'+T.hero(u).skills.map((s,i)=>'<p>'+s.name+' · '+s.cost+' ϟ<br>'+(i===3&&s.type==='aoe'?'Удар по колонке в конце следующего раунда.':s.desc)+'</p>').join('')+'</details>').join(''));
 }
 let profileEnabled=false;
@@ -668,10 +699,19 @@ document.addEventListener('click',async e=>{
   if(cmd==='school'||cmd==='practice'&&drill>=0)return school();
   if(cmd==='configure'||cmd==='practice')return configure(true);
   if(cmd==='restart')return training(config);
+  if(config.series&&ended()){
+   if(cmd==='seriesResult')return seriesResult();
+   if(cmd==='freeAfter')return training(Practice.sparring(config.team,config));
+   if(/^reason-[0-5]$/.test(cmd)&&config.series.rows.length<9)
+    return training(Series.advance(config,b,history,Number(cmd.at(-1))));
+  }
   if(cmd.startsWith('drill')||cmd==='counter'){
    return training(cmd==='counter'?Practice.lesson(drill,!counter):Practice.lesson(Number(cmd.slice(5))));
   }
   if(custom){
+   if(cmd==='series-field'||cmd==='series-style'){
+    timedTraining=optionsTimer;return training(Series.begin(custom,cmd.slice(7)));
+   }
    if(cmd==='start'){timedTraining=optionsTimer;return training(custom)}
    if(cmd==='lead'){custom.lead=1-custom.lead;return configure()}
    if(cmd==='shuffle'){custom=Practice.sparring(team,{...custom,enemy:null,seed:null});return configure()}

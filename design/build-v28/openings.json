@@ -1,0 +1,184 @@
+[
+  {
+    "axis": "field",
+    "team": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "variants": 6,
+    "firstChanged": 97,
+    "changed": 99,
+    "mean": 3.05
+  },
+  {
+    "axis": "field",
+    "team": [
+      4,
+      7,
+      5,
+      6
+    ],
+    "variants": 6,
+    "firstChanged": 92,
+    "changed": 99,
+    "mean": 3.17
+  },
+  {
+    "axis": "field",
+    "team": [
+      0,
+      4,
+      14,
+      28
+    ],
+    "variants": 6,
+    "firstChanged": 93,
+    "changed": 98,
+    "mean": 3.28
+  },
+  {
+    "axis": "field",
+    "team": [
+      2,
+      5,
+      40,
+      51
+    ],
+    "variants": 6,
+    "firstChanged": 93,
+    "changed": 100,
+    "mean": 3.3
+  },
+  {
+    "axis": "field",
+    "team": [
+      3,
+      6,
+      17,
+      22
+    ],
+    "variants": 6,
+    "firstChanged": 90,
+    "changed": 99,
+    "mean": 3.18
+  },
+  {
+    "axis": "field",
+    "team": [
+      1,
+      7,
+      20,
+      36
+    ],
+    "variants": 6,
+    "firstChanged": 98,
+    "changed": 99,
+    "mean": 3.29
+  },
+  {
+    "axis": "field",
+    "team": [
+      45,
+      55,
+      54,
+      33
+    ],
+    "variants": 6,
+    "firstChanged": 97,
+    "changed": 100,
+    "mean": 3.2
+  },
+  {
+    "axis": "style",
+    "team": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "variants": 4,
+    "firstChanged": 90,
+    "changed": 98,
+    "mean": 3.26
+  },
+  {
+    "axis": "style",
+    "team": [
+      4,
+      7,
+      5,
+      6
+    ],
+    "variants": 4,
+    "firstChanged": 86,
+    "changed": 98,
+    "mean": 3.12
+  },
+  {
+    "axis": "style",
+    "team": [
+      0,
+      4,
+      14,
+      28
+    ],
+    "variants": 4,
+    "firstChanged": 98,
+    "changed": 100,
+    "mean": 3.44
+  },
+  {
+    "axis": "style",
+    "team": [
+      2,
+      5,
+      40,
+      51
+    ],
+    "variants": 4,
+    "firstChanged": 87,
+    "changed": 98,
+    "mean": 3.03
+  },
+  {
+    "axis": "style",
+    "team": [
+      3,
+      6,
+      17,
+      22
+    ],
+    "variants": 4,
+    "firstChanged": 84,
+    "changed": 96,
+    "mean": 3.2
+  },
+  {
+    "axis": "style",
+    "team": [
+      1,
+      7,
+      20,
+      36
+    ],
+    "variants": 4,
+    "firstChanged": 93,
+    "changed": 100,
+    "mean": 3.42
+  },
+  {
+    "axis": "style",
+    "team": [
+      45,
+      55,
+      54,
+      33
+    ],
+    "variants": 4,
+    "firstChanged": 98,
+    "changed": 98,
+    "mean": 3.35
+  }
+]

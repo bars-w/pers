@@ -1,3 +1,4 @@
+import {recover} from './series.mjs';
 // Offline training saves commands and a reproducible start. Never deserialize a
 // battle state or executable UI, and never submit practice orders to the server.
 import * as T from './tactics.mjs';
@@ -86,6 +87,7 @@ export function restore(raw){
    if(!T.validTeam(s.enemy)||!inList(s.field,T.fields)||!inList(s.style,T.styles)||
       !Number.isInteger(s.seed)||s.seed!==(s.seed>>>0)||![0,1].includes(s.lead))return null;
    config=sparring(s.team,s);
+   if(s.series!==undefined)config=recover(config,s.series);
   }else config=lesson(s.drill,s.counter);
   let b=start(config);
   const history=[];
