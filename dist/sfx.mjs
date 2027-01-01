@@ -1,6 +1,10 @@
 // Short, local one-shots. Each layer has a start time, length, start and
 // end frequencies (Hz), amplitude and optional texture. No battle RNG.
 const cues={
+ intercept:[[0,.09,370,75,.25],[.015,.15,1720,510,.31,'air'],[.045,.24,820,737,.15]],
+ restore:[[0,.21,480,1060,.16],[.036,.23,1320,2450,.08],[.09,.21,670,920,.11]],
+ shock:[[0,.08,3100,370,.27,'crackle'],[.04,.18,510,95,.29,'buzz']],
+ scorch:[[0,.19,2900,170,.39,'air'],[.02,.16,220,68,.21],[.04,.25,1600,130,.18,'crackle']],
  tap:    [[0,.065,740,380,.21]],
  close:  [[0,.08,450,210,.17]],
  cast:   [[0,.14,320,1600,.36,'air']],
@@ -122,4 +126,13 @@ export class SoundEffects{
    node.start();this.active.add(node);
   }catch{/* An unavailable audio device must not interrupt a battle or reward. */}
  }
+}
+
+export function duelCue(events,element){
+ if(events.some(e=>e.kind==='block'))return 'intercept';
+ if(events.some(e=>e.kind==='stun'))return 'shock';
+ if(events.some(e=>e.kind==='heal'&&e.n>0))return 'restore';
+ if(events.some(e=>e.kind==='shield'||e.kind==='absorb'))return 'metal';
+ if(element==='ember'&&events.some(e=>e.kind==='damage'))return 'scorch';
+ return element;
 }

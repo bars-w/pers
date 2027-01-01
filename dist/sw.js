@@ -1,6 +1,6 @@
 // Everything in FILES is cacheable. Only the small city shell is required on install.
 const PREFIX='beastbreak@'+self.registration.scope+'#';
-const CACHE=PREFIX+'v26.0.0';
+const CACHE=PREFIX+'v27.0.0';
 const FILES=[
  "./",
  "./app.mjs",
@@ -23,6 +23,7 @@ const FILES=[
  "./art/rigframes/form0.webp",
  "./art/rigframes/form1.webp",
  "./duel-view.mjs",
+ "./duel-marks.mjs",
  "./duel-fit.mjs",
  "./move-set.mjs",
  "./live-rigs.mjs",

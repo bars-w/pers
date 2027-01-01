@@ -10,7 +10,7 @@ import {review} from './turn-review.mjs';
 import * as Practice from './practice.mjs';
 import * as Guide from './practice-ui.mjs';
 import {periodFor} from './cast.mjs';
-import {SoundEffects,musicOn} from './sfx.mjs';
+import {SoundEffects,musicOn,duelCue} from './sfx.mjs';
 
 const $=sel=>document.querySelector(sel);
 const popup=$('#popup'),params=new URLSearchParams(location.search);
@@ -376,7 +376,7 @@ async function animate(rounds,replay=false){
    view.begin(state,frame.state,events,o,duration);
    if(!await waitBeat(.47,seq))return;
    view.impact();
-   fx.play(events.some(x=>x.kind==='block'||x.kind==='shield')?'metal':T.hero(actor).element);
+   fx.play(duelCue(events,T.hero(actor).element));
    if(!await waitBeat(1,seq))return;
    view.clear();
    state=frame.state;

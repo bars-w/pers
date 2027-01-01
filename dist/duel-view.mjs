@@ -1,3 +1,4 @@
+import {trail,mark} from './duel-marks.mjs';
 import {openDevice,recordBackend,releaseContext,graphicsLabel} from './graphics.mjs';
 import {moveFor,melee} from './move-set.mjs';
 import {hero} from './tactics.mjs';
@@ -171,6 +172,10 @@ export class DuelView{
   const pose=act?moveFor(hero(before.units[actor]),typeof k==='number'||k==='burst'?k:'guard'):null;
   this.action={start:performance.now(),duration,actor,to,events,pose,hits,target:aim?.t};
   this.scene?.invalidate();
+  if(act){
+   const unit=before.units[actor],p=this.at(unit);
+   if(p)mark(this.particles,p,hero(unit).element,hero(unit).e.color,true,this.reduced,duration);
+  }
   if(this.reduced)return;
   for(const e of events)if(e.kind==='block')
    this.arc(before.units[e.a],before.units[e.t],'#6dffdb',duration);
@@ -218,8 +223,7 @@ export class DuelView{
  arc(from,to,color,duration){
   const a=this.at(from),b=this.at(to);
   if(!a||!b)return;
-  const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
-  const curve='M'+a.x+' '+a.y+' Q'+(a.x+dx*.5+dy*.18)+' '+(a.y+dy*.5-Math.min(d*.21,51))+' '+b.x+' '+b.y;
+  const curve=trail(hero(from).element,a,b);
   const svg=document.createElementNS(svgNS,'svg');
   svg.style.setProperty('--ink',color);
   path(svg,curve,color,6);path(svg,curve,'#fff6d8',2);
@@ -229,6 +233,18 @@ export class DuelView{
  impact(){
   const {events,to,hits}=this.action;
   const labels=new Map();
+  const marked=new Map();
+  for(const e of events){
+   if(!['damage','heal','shield','stun','absorb'].includes(e.kind)||e.kind!=='stun'&&!e.n)continue;
+   if(!marked.has(e.t)||e.kind==='stun')marked.set(e.t,e);
+  }
+  for(const [id,e] of marked){
+   const p=this.at(this.state.units[id]);
+   if(!p)continue;
+   const h=hero(this.state.units[e.a]);
+   const kind=e.kind==='damage'?h.element:e.kind==='absorb'?'shield':e.kind;
+   mark(this.particles,p,kind,paint[e.kind]||h.e.color,false,this.reduced,this.action.duration);
+  }
   for(const e of events){
    if(e.kind==='block'){
     const p=this.at(this.state.units[e.t]);
@@ -244,7 +260,10 @@ export class DuelView{
    const prefix=codes[e.kind];
    if(prefix&&e.n>0){
     const row=labels.get(e.t)||[];
-    row.push({text:prefix+e.n,color:paint[e.kind]||'#fff5bf'});labels.set(e.t,row);
+    const existing=row.find(x=>x.kind===e.kind);
+    if(existing)existing.amount+=e.n;
+    else row.push({kind:e.kind,amount:e.n,color:paint[e.kind]||'#fff5bf'});
+    labels.set(e.t,row);
    }
   }
   for(const [id,rows] of labels){
@@ -252,14 +271,17 @@ export class DuelView{
    if(!p)continue;
    const el=document.createElement('span');
    el.className='impact'+(hits.has(id)?' hit':'');
-   el.style.left=p.x+'px';el.style.top=p.y+'px';
-   for(const {text,color} of rows){
-    const label=document.createElement('b');label.textContent=text;label.style.color=color;
+   el.style.left=p.x+'px';el.style.top=p.y+p.h*.25+'px';
+   el.style.fontSize=Math.min(24,p.w*.23,p.h*.56/rows.length)+'px';
+   for(const {kind,amount,color} of rows){
+    const label=document.createElement('b');label.textContent=codes[kind]+amount;label.style.color=color;
     el.append(label);
    }
    this.particles.append(el);
    const tile=this.host.querySelector('[data-unit="'+id+'"]');
    tile?.querySelector('.life')?.style.setProperty('--hp',to.units[id].hp/u.max*100+'%');
+   const amount=tile?.querySelector('.info .life + b')?.firstChild;
+   if(amount?.nodeType===Node.TEXT_NODE)amount.nodeValue=String(to.units[id].hp);
    if(tile&&hits.has(id)&&!this.reduced)tile.animate([{translate:'0'},{translate:'4px 2px'},{translate:'-2px -2px'},{translate:'0'}],{duration:190});
   }
  }

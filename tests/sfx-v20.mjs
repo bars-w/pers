@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {ELEMENTS,ROSTER} from '../dist/data.mjs';
 import {defaults,normalizeState} from '../dist/meta.mjs';
-import {impactCues,renderCue,SoundEffects} from '../dist/sfx.mjs';
+import {duelCue,impactCues,renderCue,SoundEffects} from '../dist/sfx.mjs';
 
-const names=['tap','close','cast','fail','network','win','loss','reward','wood','metal','crystal',...ELEMENTS.map(e=>e.id)];
+const names=['intercept','restore','shock','scorch','tap','close','cast','fail','network','win','loss','reward','wood','metal','crystal',...ELEMENTS.map(e=>e.id)];
 for(const rate of [22050,44100,48000,96000]){
  const sounds=new Set();
  for(const key of names){
@@ -39,4 +39,10 @@ const fx=new SoundEffects();
 fx.configure(defaults().settings,false);
 fx.play('tap'); // No window or audio hardware in Node.
 assert(!fx.ctx);
-console.log('18 distinct short effects, four sample rates, 20 heroes, absorption, migration and silent fallback OK');
+console.log('22 distinct short effects, four sample rates, 20 heroes, absorption, migration and silent fallback OK');
+
+assert.equal(duelCue([{kind:'damage'}],'ember'),'scorch');
+assert.equal(duelCue([{kind:'heal',n:12}],'tide'),'restore');
+assert.equal(duelCue([{kind:'heal',n:0}],'tide'),'tide');
+assert.equal(duelCue([{kind:'stun'}],'volt'),'shock');
+assert.equal(duelCue([{kind:'shield'},{kind:'block'}],'terra'),'intercept');
