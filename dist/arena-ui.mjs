@@ -98,10 +98,10 @@ function unitTile(state,owner,pos,targets){
  const u=T.cell(state,owner,pos),enemy=owner!==side;
  if(enemy&&!match&&locked)return '<div class="tile foe empty waiting">···</div>';
  const hazard=T.alive(state,1-owner).some(v=>v.cast?.col===pos%2);
- const spot=state.field&&state.spot===pos&&(state.field!==4||state.walls[owner])&&(state.field!==5||state.beacon<state.round);
+ const spot=state.field&&state.spot===pos&&(state.field!==4||state.walls[owner])&&(state.field!==5||state.event==='relay'||state.beacon<state.round);
  const order=orders.findIndex(o=>o.a===u?.id);
  const lessonTarget=!online&&drill===9&&u?.id===2&&isActing();
- const tag=[lessonTarget?'Под ударом':null,u?.cast?'⚡ Удар 1':null,hazard?'⚠ Удар 1':null,spot?fieldName[state.field]+' 1':null].filter(Boolean).join(' · ');
+ const tag=[state.event==='captain'&&u?.id===4*owner?'♛ Капитан':null,lessonTarget?'Под ударом':null,u?.cast?'⚡ Удар 1':null,hazard?'⚠ Удар 1':null,spot?(state.event==='relay'?'Маяк':fieldName[state.field]+' 1'):null].filter(Boolean).join(' · ');
  const choice=targets.find(o=>onCell(o,u,pos,owner));
  const chosen=u&&isActing()&&u.id===selected;
  const cls=['tile',enemy?'foe':'',lessonTarget||hazard||spot&&[1,3].includes(state.field)?'threat':'',choice?'target':'',
@@ -155,7 +155,8 @@ function board(state){
  const first=(state.lead+state.round-1)%2;
  document.body.dataset.field=state.field;
  const group=(s,positions)=>positions.map(i=>unitTile(state,s,i,targets)).join('');
- $('#place').textContent=T.fields[state.field][0];
+ $('#place').textContent=state.event==='relay'?'Эстафета · '+state.captures[side]+' : '+state.captures[1-side]:
+  state.event==='captain'?'Капитан':T.fields[state.field][0];
  $('#board').innerHTML=group(1-side,[2,3,0,1])+
   '<div class="seam" title="Флажок показывает приоритет при равной скорости"><span>'+(first!==side?'⚑ ':'')+'✦ '+state.gauge[1-side]+'%</span> Раунд '+state.round+' / 10 <b>'+(first===side?'⚑ ':'')+'✦ '+state.gauge[side]+'%</b></div>'+
   group(side,[0,1,2,3]);
@@ -198,7 +199,7 @@ function draw(){
 function render(){
  board(b);updateTime();
  const title=$('#title'),actions=$('#actions'),footer=$('#orders'),hint=$('#hint');
- const u=b.units[selected],options=optionList(),field=T.fields[b.field];
+ const u=b.units[selected],options=optionList(),field=T.arenaEvents[b.event]||T.fields[b.field];
  const intro=!online&&(drill===9||drill===10);
  actions.classList.toggle('intro',intro&&!!u&&isActing());
  const menu=$('#mode');
@@ -213,13 +214,14 @@ function render(){
  hint.textContent=warning||field[1];
  footer.innerHTML='';actions.innerHTML='';
  if(queue){
+  if(queue.event)$('#place').textContent=T.arenaEvents[queue.event][0];
   title.textContent=queue.invite?'Пригласите друга':'Поиск игрока · Ур. '+profile.level;
-  hint.textContent=queue.invite?'Ссылка действует пять минут. После подключения бой начнётся автоматически.':'Подбираем равный отряд. Если нет игрока, через 5 секунд выйдет ИИ.';
+  hint.textContent=queue.event?'Без рейтинга и призов. Если за 5 секунд нет игрока, выйдет ИИ.':queue.invite?'Ссылка действует пять минут. После подключения бой начнётся автоматически.':'Подбираем равный отряд. Если нет игрока, через 5 секунд выйдет ИИ.';
   actions.innerHTML=row(queue.invite?button('copy','Скопировать ссылку','gold'):'Ищем соперника…');
   footer.innerHTML=button('exit','Отмена');return;
  }
  if(ended()){
-  const w=match?.end?.winner??b.winner,reward=profileEnabled&&match?.end?.rewards?.[side];
+  const w=match?.end?.winner??b.winner,reward=!b.event&&profileEnabled&&match?.end?.rewards?.[side];
   if(match?.mode==='shared'){
    title.textContent=w===2?'Ничья':w===3?'Отмена':w===0?'Победа нижней стороны':'Победа верхней стороны';
    hint.textContent='Общий повтор · нижняя сторона показана от первого лица';
@@ -260,7 +262,7 @@ function render(){
  title.textContent=u?name(u.id)+' · '+u.energy+' ϟ · '+(u.speed+(u.haste?2:0))+' ↑':'Ваш ход';
  if(!warning)hint.textContent=kind!==null?description(u,kind):orders.length===limit()?'Приказы готовы. Нажмите «Ход» или измените выбор.':
   selected===null?'Нажмите на своего героя, затем выберите действие.':
-   (u?.cast?'Подготовка удара':(drill>=0?lessonHint(drill,b,u):field[1].replace(/\.?$/,'.')+' Выберите действие.'));
+   (u?.cast?'Подготовка удара':(drill>=0?lessonHint(drill,b,u):b.event?field[1]:field[1].replace(/\.?$/,'.')+' Выберите действие.'));
  if(!warning&&u&&kind===null&&transform)hint.textContent=u.hero===0?'Ярость · обычная атака разделит урон между врагами в ряду.':'Ярость · перехват в любой колонке. Выберите союзника.';
  if(orders.length===2&&!warning&&kind===null){
   const pair=side?[[],orders]:[orders,[]];
@@ -467,7 +469,7 @@ function profileMenu(){
  const local='<p>Герои выходят в порядке из «Отряда». Выберите бойца и приём, затем нажмите на подсвеченную цель. Два приказа раскрываются вместе. ✦ — заряд Разлома.</p>'+
   '<p>Задний ряд защищён от ближних атак. При угрозе уйдите из отмеченной колонки, оглушите атакующего или поставьте щит. Перехват и контратака действуют один раунд.</p>'+
   '<p>Вода + молния бьёт по ряду. Земля + огонь ломает щит. Стихийная метка живёт до конца следующего раунда.</p>'+
-  '<p>'+T.fields[b.field][1]+'</p>';
+  '<p>'+(T.arenaEvents[b.event]||T.fields[b.field])[1]+'</p>';
  const links=(!online||ended())?'<a href="./duel.html?play=train">Тренировка с ИИ</a><a href="./duel.html?play=invite">Пригласить друга</a>':'';
  show(online?'Дуэль · время идёт':'Тренировка · пауза',
   (canAdvise()?button('advice','Совет тактика','gold'):'')+
@@ -689,7 +691,7 @@ async function changeAccount(cmd,el){
  }finally{delete message.dataset.busy;el.disabled=false}
 }
 function rules(){
- show('Справочник','<p>Перемещения → защита → действия по скорости → сильные приёмы → арена. При равной скорости начинает сторона с флажком ⚑. Приоритет меняется каждый раунд. За 10 раундов уничтожьте противников или сохраните большую долю здоровья.</p>'+
+ show('Справочник',(b.event?'<h3>'+T.arenaEvents[b.event][0]+'</h3><p>'+T.arenaEvents[b.event][1]+(b.event==='relay'?' При спорном захвате балл не получает никто. После десятого раунда сравниваются захваты, затем здоровье.':' При гибели обоих капитанов за раунд побеждает отряд с большей долей здоровья. При равенстве — ничья.')+'</p>':'')+'<p>Перемещения → защита → действия по скорости → сильные приёмы → арена. При равной скорости начинает сторона с флажком ⚑. Приоритет меняется каждый раунд. За 10 раундов уничтожьте противников или сохраните большую долю здоровья.</p>'+
   '<p>Перехват защищает союзника в той же колонке от одного прямого удара. Контратака отвечает на первый ближний удар. Два пропуска подряд в сети — поражение.</p>'+
   '<p>Огонь + ветер разносит горение. Вода + земля задерживает перемещение. Свет + тьма снимает усиление. Вода + молния бьёт соседа по ряду. Земля + огонь снимает половину щита.</p>'+
   '<p>В тренировке и тестовых дуэлях с формами Искра и Брум за два деления ярости могут сменить форму на два раунда. Перехватывайте, срывайте удар или завершайте связки. Искра делит базовый удар по ряду, Брум перехватывает через колонку.</p>'+
@@ -772,8 +774,8 @@ async function boot(){
   const check=await fetch('./index.html?arena-check',{cache:'no-store',signal:AbortSignal.timeout(3000)});
   if(check.headers.get('X-Beast-Arena')!=='1')throw Error();
  }catch{
-  if(mode==='invite'||mode==='profile'||location.hash||params.has('resume')){
-   show('Нужен сервер дуэлей','<p>Игра с другом доступна на сетевом сервере BEAST//BREAK.</p><a href="./duel.html?play=train">Тренировка с ИИ</a>'+button('home','В город'));return;
+  if(mode==='event'||mode==='invite'||mode==='profile'||location.hash||params.has('resume')){
+   show('Нужен сервер дуэлей','<p>События и встречи с друзьями доступны на сервере BEAST//BREAK.</p><a href="./duel.html?play=train">Тренировка с ИИ</a>'+button('home','В город'));return;
   }
   training();warning='Без сети · тренировка с ИИ. Выберите героя и действие.';draw();return;
  }
@@ -786,6 +788,11 @@ async function boot(){
    return;
   }
   if(params.has('resume'))return send('status',{match:params.get('resume')});
+  if(mode==='event'){
+   const event=params.get('event');
+   if(!Object.hasOwn(T.arenaEvents,event))throw Error('Событие недоступно');
+   return send('find',{team,trainer:playerLevel(save),event});
+  }
   await send(location.hash?'join':mode==='invite'?'invite':'find',{team,trainer:playerLevel(save),invite:location.hash.slice(1)});
  }catch(e){
   show(e.message===storageError?'Хранилище недоступно':'Сервер недоступен',
@@ -803,7 +810,7 @@ document.addEventListener('click',async e=>{
  if(cmd==='backProfile')return location.replace('./duel.html?play=profile');
  if(cmd==='path'&&!online)return location.replace('./#first-steps');
  if(cmd==='home')return location.replace('./');
- if(cmd==='again')return location.replace(!online&&mode==='train'?'./duel.html?play=train':'./duel.html');
+ if(cmd==='again')return location.replace(b.event?'./duel.html?play=event&event='+b.event:!online&&mode==='train'?'./duel.html?play=train':'./duel.html');
  if(cmd==='graphics'){
   show('Графика','<p id="device-info" style="white-space:pre-line"></p>'+button('more','Назад'));
   $('#device-info').textContent=view.details();return;

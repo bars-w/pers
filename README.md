@@ -1,5 +1,7 @@
 # BEAST//BREAK — Arena of Beasts
 
+[Дуэли событий v32](design/build-v32/README.md)
+
 [Друзья и кубок v31](design/build-v31/README.md)
 
 [Копия коллекции v30](design/build-v30/README.md) · [Сравнение игр v29](design/build-v29/README.md)

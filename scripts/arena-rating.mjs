@@ -26,6 +26,7 @@ export function simulate(records,season){
  const report={matches:0,bot:0,friend:0,cancelled:0,noOrders:0,repeat:0,
   rated:0,draws:0,surrenders:0,timeouts:0,pointsTransferred:0,oneWayPairs:0};
  for(const m of records){
+  if(m.state?.event)continue;
   const {winner,reason,at}=m.end;
   if(![0,1,2,3].includes(winner)||!Number.isSafeInteger(at))throw Error('Invalid result');
   // Keep the 24-hour pair cap across rollover, but reset Elo, calibration

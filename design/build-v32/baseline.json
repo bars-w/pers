@@ -1,0 +1,20 @@
+{
+  "relay": {
+    "played": 1000,
+    "rounds": 8540,
+    "first": 510,
+    "lead": 491,
+    "draws": 2,
+    "limit": 441,
+    "objective": 342
+  },
+  "captain": {
+    "played": 1000,
+    "rounds": 2852,
+    "first": 499.5,
+    "lead": 473.5,
+    "draws": 415,
+    "limit": 23,
+    "objective": 979
+  }
+}

@@ -2,6 +2,10 @@
 // No wall clock, storage, animation timing or hidden random rolls in resolve().
 import {getBeast,ROSTER} from './data.mjs';
 export const VERSION=1;
+export const arenaEvents={
+ relay:['Эстафета','Три захвата — победа. Маяк переходит на следующую клетку каждый раунд.'],
+ captain:['Капитан','Капитан получает +50% здоровья. Выведите из боя чужого и защитите своего.']
+};
 export const fields=[
  ['Площадь','Обычные правила. Прикройте задний ряд.'],
  ['Вулкан','Лава в конце раунда • −20% здоровья'],
@@ -33,15 +37,20 @@ export function botTeam(team,random){
  }
  return [...team].reverse();
 }
-export function create(teams,{field=0,lead=0,forms=false}={}){
+export function create(teams,{field=0,lead=0,forms=false,event=null}={}){
+ if(event!==null){
+  if(typeof event!=='string'||!Object.hasOwn(arenaEvents,event))throw Error('Событие недоступно');
+  field=event==='relay'?5:0;
+ }
  if(teams.length!==2||!teams.every(validTeam)||!fields[field])throw Error('Состав недоступен');
  // The pilot lends all four abilities and uses a common stat scale on both sides.
  const units=teams.flatMap((ids,side)=>ids.map((id,pos)=>{
   const h=getBeast(id);
-  return {id:side*4+pos,hero:id,side,pos,hp:h.hp,max:h.hp,atk:h.atk,speed:h.speed,
+  const hp=event==='captain'&&pos===0?Math.round(h.hp*1.5):h.hp;
+  return {id:side*4+pos,hero:id,side,pos,hp,max:hp,atk:h.atk,speed:h.speed,
    energy:50,shield:0,mark:null,cast:null,burn:0,stun:0,trap:0,haste:0,rage:0,used:false,form:0};
  }));
- return {version:VERSION,units,round:1,lead,field,forms,spot:0,walls:field===4?[true,true]:[false,false],
+ return {...(event?{event}:{}),...(event==='relay'?{captures:[0,0]}:{}),version:VERSION,units,round:1,lead,field,forms,spot:0,walls:field===4?[true,true]:[false,false],
   gauge:[0,0],winner:null,last:[[],[]],beacon:0};
 }
 export const label=(u,k)=>names[k]||hero(u).skills[k].name;
@@ -56,7 +65,7 @@ export function choices(b,u,form=false){
  const out=['guard','riposte'].map(k=>move(u,k,u.id));
  for(let pos=0;pos<4;pos++)if(u.pos!==pos)out.push(move(u,'shift',pos));
  if(hero(u).role==='tank')for(const v of allies)if(v!==u&&(v.pos%2===u.pos%2||form||u.form))out.push(move(u,'block',v.id));
- if(b.field===5&&b.round<10&&b.beacon<b.round&&u.pos===b.spot)out.push(move(u,'take',u.id));
+ if(b.field===5&&(b.event==='relay'||b.round<10&&b.beacon<b.round)&&u.pos===b.spot)out.push(move(u,'take',u.id));
  if(b.gauge[side]>=100)out.push(move(u,'burst',u.id));
  hero(u).skills.forEach((s,k)=>{
   if(s.cost>u.energy||k===3&&s.type==='aoe'&&b.round===10)return;
@@ -262,6 +271,7 @@ export function resolve(state,plans,{timeout=[false,false],capture=false}={}){
  const contenders=claimed.filter(u=>u.hp&&u.pos===b.spot&&u.stun!==r+1);
  if(contenders.length===1){
   const u=contenders[0];b.beacon=r+1;emit('capture',u);
+  if(b.event==='relay')b.captures[u.side]++;
   for(const v of alive(b,u.side)){v.boon=Math.min(v.max-v.shield,Math.round(v.max*.2));ward(u,v,v.boon)}
  }else if(contenders.length)emit('tie',contenders[0]);
  for(const u of U){
@@ -272,11 +282,15 @@ export function resolve(state,plans,{timeout=[false,false],capture=false}={}){
  }
  const hp=side=>alive(b,side).reduce((s,u)=>s+u.hp,0);
  const max=side=>U.filter(u=>u.side===side).reduce((s,u)=>s+u.max,0);
- if(!hp(0)||!hp(1)||r===10){
+ if(b.event==='captain'&&Boolean(U[0].hp)!==Boolean(U[4].hp)){
+  b.winner=U[0].hp?0:1;
+ }else if(b.event==='relay'&&hp(0)&&hp(1)&&b.captures[0]!==b.captures[1]&&(r===10||Math.max(...b.captures)>=3)){
+  b.winner=b.captures[0]>b.captures[1]?0:1;
+ }else if(!hp(0)||!hp(1)||r===10||(b.event==='captain'&&!U[0].hp&&!U[4].hp)){
   const diff=hp(0)*max(1)-hp(1)*max(0);
   b.winner=diff===0?2:diff>0?0:1;
  }else b.round++;
- if(b.field!==4)b.spot=(b.spot+1)%(b.field===5?2:4);
+ if(b.field!==4)b.spot=(b.spot+1)%(b.field===5&&b.event!=='relay'?2:4);
  b.last=structuredClone(plans);
  frame();
  return {state:b,events,frames};
@@ -363,6 +377,7 @@ export function plan(b,side,style,random){
     const rival=cell(b,1-side,b.spot);
     const contested=rival&&free(b,rival);
     score=allies.length*13+(style===1?13:0)-(contested?8:0);
+    if(b.event==='relay')score+=contested?25:80;
    }else if(k==='burst'){
     score=foes.reduce((sum,t)=>sum+Math.min(t.hp+t.shield,amount(u,k,t))*.78,0)+10;
    }else if(k==='block'){
@@ -398,6 +413,14 @@ export function plan(b,side,style,random){
     if(!melee(u,k)&&b.walls[v.side]&&v.pos===b.spot){score=5;hit=0}
     if(style===3&&previous.some(p=>p.k==='guard'&&p.a===t)&&v.shield)score-=21;
     if(style===3&&previous.some(p=>p.k==='riposte'&&p.a===t)&&melee(u,k))score-=25;
+   }
+   if(b.event==='relay'){
+    if(type==='stun'&&v?.pos===b.spot)score+=36;
+   }
+   if(b.event==='captain'){
+    if(!area&&!defensive&&v?.id===(1-side)*4)score+=34;
+    if((k==='block'||heal)&&v?.id===side*4&&v.hp<v.max*.7)score+=25;
+    if(k==='guard'&&u.id===side*4&&u.hp<u.max*.5)score+=30;
    }
    if(heal)score*=b.round===10?1.35:healWeight;
    pool.push({o,u,hit,combo,type,target:v,heal,area,defensive,rage,element:actor.element,

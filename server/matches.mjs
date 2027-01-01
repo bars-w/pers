@@ -4,7 +4,7 @@ import {validate,merge} from '../dist/collection-sync.mjs';
 import {RATING_START,PAIR_LIMIT,ratingDelta,unplayedLoss} from './rating.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes,randomInt,createHash} from 'node:crypto';
-import {rng,create,validTeam,power,botTeam,valid,resolve,plan,free,fallback,VERSION} from '../dist/tactics.mjs';
+import {arenaEvents,rng,create,validTeam,power,botTeam,valid,resolve,plan,free,fallback,VERSION} from '../dist/tactics.mjs';
 
 const key=()=>randomBytes(24).toString('base64url');
 const digest=text=>createHash('sha256').update(text).digest('hex');
@@ -126,19 +126,19 @@ export class Matches{
   if(p.team?.every((hero,i)=>hero===team[i]))return;
   p.team=team;p.teamRev=(p.teamRev||0)+1;
  }
- queue(p,invite=null,since=this.clock()){
-  const q={id:p.id,level:level(p),power:power(p.team),team:p.team,since,invite};
+ queue(p,invite=null,since=this.clock(),event=null){
+  const q={event,id:p.id,level:level(p),power:power(p.team),team:p.team,since,invite};
   this.sql('INSERT INTO queue(id,invite,data,due) VALUES(?,?,?,?)').run(p.id,invite,JSON.stringify(q),since+queuedFor(q));
  }
  cancel(id){this.sql('DELETE FROM queue WHERE id=?').run(id)}
- pair(p,q,mode){
+ pair(p,q,mode,event=null){
   const now=this.clock(),ids=[p.id,q?.id||null];
   const teams=[p.team,q?.team||botTeam(p.team,()=>randomInt(100000)/100000)];
   const seed=randomInt(2**32);
-  const state=create(teams,{field:randomInt(6),lead:randomInt(2),forms:mode==='friend'&&this.privateForms});
+  const state=create(teams,{event,field:randomInt(6),lead:randomInt(2),forms:mode==='friend'&&this.privateForms});
   const wait=ids.map(id=>id?now-(this.get('queue',id)?.since??now):0);
   const m={id:key(),ids,mode,seed,wait,state,created:now,pilot:this.ranked,season:season(now),ready:[false,!q],pending:[null,null],miss:[0,0],
-   start:now,deadline:now+(mode==='public'?Math.max(500,5000-wait[0]):15000),history:[],rematch:[],style:randomInt(4),ranked:this.ranked&&mode==='public',
+   start:now,deadline:now+(mode==='public'?Math.max(500,5000-wait[0]):15000),history:[],rematch:[],style:randomInt(4),ranked:!event&&this.ranked&&mode==='public',
    levels:[level(p),level(q||p)],receipts:[{},{}]};
   for(const player of [p,q])if(player){
    this.cancel(player.id);player.current=m.id;this.update(player);
@@ -164,7 +164,7 @@ export class Matches{
   const repeat=rated&&this.sql('SELECT COUNT(*) AS n FROM ledger WHERE account=? AND opponent=? AND at>? AND rated=1').get(m.ids[0],m.ids[1],now-DAY).n>=PAIR_LIMIT;
   const delta=!rated||repeat?0:ratingDelta(players[0].rating,players[1].rating,winner);
   for(const [i,p] of players.entries())if(p){
-   const completed=m.history.length>=2&&winner!==3&&m.mode!=='friend'&&reason==='Итог';
+   const completed=!m.state.event&&m.history.length>=2&&winner!==3&&m.mode!=='friend'&&reason==='Итог';
    const earned=this.sql('SELECT coalesce(sum(medals),0) AS total FROM ledger WHERE account=? AND at>=?').get(p.id,Math.floor(now/DAY)*DAY).total;
    const medals=completed&&m.pilot&&this.ranked&&!repeat?Math.min(20-earned,winner===i?3:1):0;
    const change=i?-delta:delta;
@@ -185,8 +185,8 @@ export class Matches{
   if(m.mode==='public'&&side>=0){
    const player=this.profile(m.ids[side]);
    const since=m.created-m.wait[side];
-   if(this.clock()-since>=5000)this.pair(player,null,'bot');
-   else this.queue(player,null,since);
+   if(this.clock()-since>=5000)this.pair(player,null,'bot',m.state.event);
+   else this.queue(player,null,since,m.state.event);
   }
  }
  step(m){
@@ -227,7 +227,7 @@ export class Matches{
    for(const {data} of this.sql('SELECT data FROM queue WHERE due<=?').all(now)){
     const q=JSON.parse(data);
     if(q.invite)this.cancel(q.id);
-    else this.pair(this.profile(q.id),null,'bot');
+    else this.pair(this.profile(q.id),null,'bot',q.event);
    }
    for(const {data} of this.sql('SELECT data FROM matches WHERE closed=0 AND due<=?').all(now)){
     const m=JSON.parse(data);
@@ -238,7 +238,7 @@ export class Matches{
  view(p,matchId,client={}){
   const now=this.clock(),queue=this.get('queue',p.id);
   const out={now,profile:{team:p.team,teamRev:p.teamRev||0,level:level(p),rating:p.rating,medals:p.medals,history:p.history.filter(h=>now-h.at<30*DAY),season:p.season},ranked:this.ranked};
-  if(queue)out.queue={invite:queue.invite,until:queue.since+queuedFor(queue)};
+  if(queue)out.queue={...(queue.event?{event:queue.event}:{}),invite:queue.invite,until:queue.since+queuedFor(queue)};
   const id=matchId||p.current;
   if(!id)return out;
   const m=this.get('matches',id);
@@ -310,11 +310,13 @@ export class Matches{
      this.pair(this.profile(host.id),p,'friend');
     }else if(x.cmd==='invite')this.queue(p,key());
     else{
+     const event=x.event??null;
+     check(event===null||typeof event==='string'&&Object.hasOwn(arenaEvents,event),'Событие недоступно');
      const me={level:level(p),power:power(p.team)};
      const [q]=this.sql('SELECT data FROM queue WHERE invite IS NULL').all().map(row=>JSON.parse(row.data))
-       .filter(y=>compatible(me,y)&&!blocked(this,id,y.id)).sort((a,b)=>Math.abs(me.power-a.power)-Math.abs(me.power-b.power)||a.since-b.since);
-     if(q)this.pair(this.profile(q.id),p,'public');
-     else this.queue(p);
+       .filter(y=>(y.event??null)===event&&compatible(me,y)&&!blocked(this,id,y.id)).sort((a,b)=>Math.abs(me.power-a.power)-Math.abs(me.power-b.power)||a.since-b.since);
+     if(q)this.pair(this.profile(q.id),p,'public',event);
+     else this.queue(p,null,this.clock(),event);
     }
     return this.view(this.profile(id));
    }
@@ -328,7 +330,7 @@ export class Matches{
     if(m.rematch.length===2){
      const other=this.profile(m.ids[1-i]);
      check(!other.current&&!this.get('queue',other.id)&&other.last===m.id);
-     this.pair(p,other,'friend');
+     this.pair(p,other,'friend',m.state.event);
     }
    }else if(x.cmd==='submit'){
     check(typeof x.op==='string'&&/^[a-zA-Z0-9-]{8,64}$/.test(x.op));

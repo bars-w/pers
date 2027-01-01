@@ -11,7 +11,7 @@ export function audit(db){
  const rewards=db.prepare('SELECT * FROM ledger WHERE match=? AND account=?');
  for(const row of db.prepare('SELECT data FROM matches WHERE closed>0').iterate()){
   const m=JSON.parse(row.data);
-  const group=report.matchesByMode[m.mode]??={matched:0,completed:0,abandoned:0,cancelled:0,rematchRequests:0,mutualRematches:0};
+  const group=report.matchesByMode[m.state.event?m.state.event+'-'+m.mode:m.mode]??={matched:0,completed:0,abandoned:0,cancelled:0,rematchRequests:0,mutualRematches:0};
   report.matches++;group.matched++;
   group.rematchRequests+=m.rematch.length;
   if(m.rematch.length===2)group.mutualRematches++;
@@ -40,9 +40,9 @@ export function audit(db){
    const {change,medals}=m.end.rewards[side];
    assert.equal(record.delta,change);assert.equal(record.medals,medals);
    if(m.mode!=='public'||!record.rated)assert.equal(change,0);
-   if(m.mode==='friend'||m.end.reason!=='Итог')assert.equal(medals,0);
+   if(m.state.event||m.mode==='friend'||m.end.reason!=='Итог')assert.equal(medals,0);
    net+=change;
-   if(m.mode==='friend')continue;
+   if(m.state.event||m.mode==='friend')continue;
    const level=report.levels[m.levels[side]]??={entries:0,bots:0,totalWaitMs:0};
    level.entries++;level.totalWaitMs+=m.wait[side];
    if(m.mode==='bot')level.bots++;
