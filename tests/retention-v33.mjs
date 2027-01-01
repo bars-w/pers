@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {retention} from '../scripts/retention.mjs';
+const a={id:'a',firstOpen:'2026-12-30',version:'25',battleDays:['2026-12-31','2026-12-31','2027-01-06']};
+const players=[a,{...a,id:'b',battleDays:[]}];
+const report=asOf=>retention({asOf,players})['25 / 2026-12-30'];
+assert.deepEqual(report('2027-01-07').map(x=>x.rate),[.5,.5,null]);
+assert.equal(report('2027-01-30')[2].rate,0);
+assert.throws(()=>report('2027-01-06'));
+assert.throws(()=>report('2027-02-29'));
+players.push(a);
+assert.throws(()=>report('2027-02-01'));
