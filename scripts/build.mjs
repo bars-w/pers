@@ -43,7 +43,7 @@ for(const [target,folder] of Object.entries(targets)){
   }
  }
  if(boot>1000000)throw Error('Initial resources exceed 1 MB');
- const report={target,version:28,offlineCache:target==='web',files:files.size,bytes,boot,estimatedGzip:compressed};
+ const report={target,version:30,offlineCache:target==='web',files:files.size,bytes,boot,estimatedGzip:compressed};
  writeFileSync(marker,JSON.stringify(report,null,2)+'\n');
  console.log(relative(root,out),JSON.stringify(report));
 }

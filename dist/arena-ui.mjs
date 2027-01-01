@@ -1,3 +1,5 @@
+import * as Sync from './collection-sync.mjs';
+import {SAVE_KEY} from './meta.mjs';
 import {counters} from "./counters.mjs";
 import * as Series from './series.mjs';
 import {access,accountPanel,mayImport,storageError} from './arena-profile.mjs';
@@ -528,6 +530,46 @@ async function loadAccount(){
  account();
  $('#account-error').textContent=message;
 }
+let syncPreview;
+async function collectionAction(cmd,el){
+ if(cmd==='collectionBack')return loadAccount();
+ el.disabled=true;
+ try{
+  if(cmd==='collectionSync'){
+   const cloud=await access.request('collection');
+   if(!el.isConnected||!popup.open)return;
+   const original=localStorage.getItem(SAVE_KEY),local=load(),data=Sync.collect(local);
+   const merged=cloud.collection?Sync.merge(data,cloud.collection):data;
+   const describe=d=>d.heroes.length+' героев · сумма уровней '+d.heroes.reduce((sum,row)=>sum+row[1],0);
+   syncPreview={cloud,original,local,data};
+   show('Копия коллекции','<p>Здесь · '+describe(data)+'</p><p>На сервере · '+(cloud.collection?describe(cloud.collection):'нет копии')+'</p>'+
+    '<p>После объединения · '+describe(merged)+'</p><p>Сохраняются открытые герои, лучшие уровни, звёзды, ранги приёмов и звёзды школы. Валюты, предметы, кампания и рейтинг остаются без изменений.</p>'+
+    button('collectionUpload','Объединить на сервере','gold')+
+    (cloud.collection&&JSON.stringify(data)!==JSON.stringify(merged)?button('collectionApply','Объединить на устройстве'):'')+
+    (localStorage.getItem(SAVE_KEY+':collectionUndo')?button('collectionUndo','Отменить последний перенос на устройство'):'')+
+    '<p id="sync-status" role="status"></p>'+button('collectionBack','К профилю'));
+   return;
+  }
+  if(!syncPreview)return;
+  const {cloud,original,local,data}=syncPreview;
+  let message;
+  if(cmd==='collectionUpload'){
+   if(original!==localStorage.getItem(SAVE_KEY))throw Error('Прогресс изменился. Откройте коллекцию заново.');
+   await access.request('saveCollection',{revision:cloud.revision,collection:data});
+   message='Коллекция сохранена на сервере.';
+  }else if(cmd==='collectionApply'){
+   Sync.writeImport(localStorage,SAVE_KEY,original,Sync.apply(local,cloud.collection));
+   message='Коллекции объединены на устройстве. До следующего изменения доступна отмена.';
+  }else if(cmd==='collectionUndo'){
+   Sync.undoImport(localStorage,SAVE_KEY);
+   message='Локальная копия восстановлена.';
+  }else return;
+  if(el.isConnected&&popup.open){account();$('#account-error').textContent=message}
+ }catch(e){
+  const area=$('#sync-status')||$('#account-error');
+  if(area)area.textContent=/^[А-Я]/.test(e.message)?e.message:'Не удалось сохранить данные. Проверьте сеть и свободное место.';
+ }finally{el.disabled=false}
+}
 function applyTeam(ids){
  const latest=load();
  if(!mayImport(latest,ids))return false;
@@ -761,6 +803,7 @@ document.addEventListener('click',async e=>{
   if(reveal)input.select();
   return;
  }
+ if(cmd.startsWith('collection')&&profile&&!profileActive)return collectionAction(cmd,el);
  if(['restore','newProfile','uploadTeam','downloadTeam'].includes(cmd))return changeAccount(cmd,el);
  if(cmd==='journal'){journal();return}
  if(cmd==='advice'&&canAdvise())return advice();

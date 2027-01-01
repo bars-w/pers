@@ -74,7 +74,7 @@ export function accountPanel({profile,ranked,current,stale,local,button}){
  const synced=profile?.team?.every((id,i)=>local.team[i]===id);
  const canImport=mayImport(local,profile?.team);
  const secret='<h3>Перенос на другое устройство</h3>'+
-  '<p>Код даёт полный доступ к профилю. Вводите его только в игре на своём устройстве. После переноса старый вход и код отключатся.</p>'+
+  '<p>Перед переносом сохраните коллекцию на сервере. На новом устройстве после входа откройте «Копия коллекции». Код даёт полный доступ к профилю. Вводите его только в игре на своём устройстве. После переноса старый вход и код отключатся.</p>'+
   '<div class="secret"><input id="recovery" readonly type="password" autocomplete="off" aria-label="Ваш код переноса">'+button('reveal','Показать')+'</div>';
  const summary=profile?'<div class="pilot-status"><strong>Уровень '+profile.level+'</strong> · '+
   (ranked?'Пилот · рейтинг '+profile.rating+' · Медали '+profile.medals:'Без рейтинга')+'</div>':'';
@@ -94,6 +94,7 @@ export function accountPanel({profile,ranked,current,stale,local,button}){
  const records=(profile?.history||[]).map(h=>button('record-'+h.id,(h.mode==='bot'?'ИИ':'Игрок')+' · '+
   (h.winner===h.side?'Победа':h.winner===2?'Ничья':h.winner===3?'Отмена':'Поражение')+' · '+new Date(h.at).toLocaleDateString('ru'))).join('');
  return summary+(current?button('resume','Продолжить встречу','gold'):'')+squad+
+  (profile&&!current?button('collectionSync','Копия коллекции'):'')+
   (stale?'<p>Доступ на этом устройстве завершён. Используйте новый код со второго устройства или создайте отдельный профиль.</p>':secret)+
   (!current?restore:'<p id="account-error" role="status"></p>')+
   (stale?button('newProfile','Создать отдельный профиль'):'')+

@@ -1,3 +1,4 @@
+import {validate,merge} from '../dist/collection-sync.mjs';
 import {RATING_START,PAIR_LIMIT,ratingDelta,unplayedLoss} from './rating.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes,randomInt,createHash} from 'node:crypto';
@@ -34,6 +35,7 @@ export class Matches{
   this.db=new DatabaseSync(file);
   this.db.exec(`PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY,token TEXT UNIQUE,recovery TEXT UNIQUE,data TEXT);
+    CREATE TABLE IF NOT EXISTS collections(profile TEXT PRIMARY KEY,revision INTEGER NOT NULL,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS transfers(profile TEXT PRIMARY KEY,token TEXT UNIQUE,recovery TEXT UNIQUE,expires INTEGER);
     CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY,closed INTEGER,data TEXT);
     CREATE TABLE IF NOT EXISTS queue(id TEXT PRIMARY KEY,invite TEXT UNIQUE,data TEXT);
@@ -264,6 +266,19 @@ export class Matches{
    let p=this.profile(id);
    const queued=this.get('queue',id);
    if(x.cmd==='status')return this.view(p,p.current||(!queued&&x.match||null),x);
+   if(x.cmd==='collection'||x.cmd==='saveCollection'){
+    const saved=this.sql('SELECT revision,data FROM collections WHERE profile=?').get(id);
+    const revision=saved?.revision??0;
+    const collection=saved?JSON.parse(saved.data):null;
+    if(x.cmd==='collection')return {revision,collection};
+    check(!p.current&&!queued,'Завершите бой или поиск');
+    const incoming=validate(x.collection);
+    const combined=collection?merge(collection,incoming):incoming;
+    if(JSON.stringify(combined)===saved?.data)return {revision,collection};
+    check(x.revision===revision,'Копия изменилась. Откройте коллекцию заново.');
+    this.sql('INSERT OR REPLACE INTO collections VALUES(?,?,?)').run(id,revision+1,JSON.stringify(combined));
+    return {revision:revision+1,collection:combined};
+   }
    if(x.cmd==='squad'){
     check(!p.current&&!queued,'Состав закреплён до конца матча или поиска');
     check(x.teamRev===(p.teamRev||0),'Состав уже изменился. Обновите профиль');
