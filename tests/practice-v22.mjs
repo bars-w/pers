@@ -16,6 +16,7 @@ const orders=[
  [[a(0,'guard'),a(1,'shift',3)]],
  [[a(0,0,4),a(1,0,4)]],
  [[a(2,'shift',0),a(0,0,4)]]
+ ,[[a(0,'block',2)]],[[a(1,'block',3)]]
 ];
 assert.equal(new Set(C.academy).size,C.drills.length);
 let stars=0;
@@ -53,7 +54,7 @@ for(const i of C.academy){
  assert.doesNotMatch(UI.resultStats(b,0,history),/undefined|NaN/);
  stars|=1<<i;
 }
-assert.equal(UI.progress(stars),'9 / 9');
+assert.equal(UI.progress(stars),'11 / 11');
 assert.equal(normalizeState({...defaults(),academy:stars}).academy,stars);
 const team=[0,1,2,3],enemy=[4,5,6,7];
 for(let field=0;field<T.fields.length;field++)for(let style=0;style<4;style++){
@@ -76,4 +77,4 @@ for(const raw of ['','not json','<tag>','null','x'.repeat(10000),JSON.stringify(
  P.snapshot(P.lesson(1),[{plans:[[a(6,0,0)],[]],timeout:[false,false]}],[],false,false)]){
  assert.equal(P.restore(raw),null);
 }
-console.log('Nine puzzles solved with ordinary orders, full rage cycle, scorecards, 24 reproducible field/style pairs, save and draft replay OK');
+console.log('Eleven puzzles solved with ordinary orders, full rage cycle, scorecards, 24 reproducible field/style pairs, save and draft replay OK');

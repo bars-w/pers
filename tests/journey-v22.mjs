@@ -28,7 +28,7 @@ assert(M.upgrade(s,journey(s).hero));
 assert.equal(journey(s).stage,-1);
 assert.match(badge(s),/Школа/);
 s.academy=511;
-assert.match(badge(s),/9 \/ 9/);
+assert.match(badge(s),/9 \/ 11/);
 const afterReset=M.normalizeState(structuredClone(s),now+86400000*8);
 assert.equal(journey(afterReset).stage,-1);
 assert.equal(afterReset.academy,511);

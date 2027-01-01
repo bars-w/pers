@@ -52,9 +52,21 @@ export const drills=[
   goal:'Вылечите Нери цветком и победите.',
   clue:'Используйте манёвр, чтобы поменять Нери и Брума местами. Затем дайте Бруму приказ атаковать.',
   field:2,teams:[[1,0,2,3],[7,0,2,3]],round:10,hp:[44,0,6,0,34,0,0,0],
-  orders:[[o(4,0,0)]],star:(_,events)=>events.some(e=>e.kind==='heal'&&e.a===2&&e.t===2&&e.n>0)}
+  orders:[[o(4,0,0)]],star:(_,events)=>events.some(e=>e.kind==='heal'&&e.a===2&&e.t===2&&e.n>0)},
+ {name:'Прикрой Зика',hint:'Брум → Прикрыть → Зик. Нажмите «Ход», чтобы принять удар на щит.',
+  goal:'Перехватите выстрел Нери по Зику.',
+  clue:'Зик оглушён. Защита спасает самого Брума, а «Прикрыть» — союзника за ним.',
+  teams:[[1,0,3,2],[2,0,1,3]],round:10,hp:[90,0,10,0,30,0,0,0],
+  setup:{2:{stun:10}},orders:[[o(4,0,2)]],
+  star:(_,events)=>events.some(e=>e.kind==='block'&&e.t===2)},
+ {name:'Другая колонка',hint:'Нери целится в Искру. Как спасти её от выстрела?',
+  goal:'Примите удар вместо Искры.',
+  clue:'Брум теперь справа. Выберите «Прикрыть» и укажите Искру за его спиной.',
+  teams:[[3,1,2,0],[2,0,1,3]],round:10,hp:[0,90,0,10,30,0,0,0],
+  setup:{3:{stun:10}},orders:[[o(4,0,3)]],
+  star:(_,events)=>events.some(e=>e.kind==='block'&&e.t===3)}
 ];
-export const academy=[2,3,8,7,6,4,1,0,5];
+export const academy=[9,10,2,3,8,7,6,4,1,0,5];
 export function challenge(i,counter=false){
  const d=drills[i],state=create(d.teams,{field:d.field,forms:d.forms});
  state.round=d.round;

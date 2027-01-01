@@ -29,13 +29,21 @@ const cmd=k=>'[data-cmd="'+k+'"]',key=k=>'[data-key="'+k+'"]',unit=n=>'[data-uni
  };
  try{
   await page.goto(home+'duel.html?play=academy');await play();await ready();
+  for(const [target,next] of [[2,10],[3,2]]){
+   await click(key('block'),unit(target),cmd('confirm'));
+   await page.waitForSelector(cmd('drill'+next));
+   assert.match(await page.textContent('#title'),/решена/);
+   await click(cmd('journal'));
+   await page.waitForSelector(cmd('pivot-0'));
+   await click(cmd('close'),cmd('drill'+next));await play();await ready();
+  }
   await shot('lesson');await click('#speed',key(1),unit(4));
   const order=await page.textContent('#orders');
   await page.reload();await ready();
   assert.equal(await page.textContent('#orders'),order);
   await click(cmd('confirm'));await page.waitForSelector(cmd('restart'));
   assert.match(await page.textContent('#title'),/решена/);
-  assert.match(await page.textContent('#clock'),/1 \/ 9/);
+  assert.match(await page.textContent('#clock'),/3 \/ 11/);
   await click(cmd('journal'));await shot('review');
   await click('dialog details summary',cmd('watch-0'));
   await page.waitForSelector(cmd('restart'));
@@ -58,7 +66,7 @@ const cmd=k=>'[data-cmd="'+k+'"]',key=k=>'[data-key="'+k+'"]',unit=n=>'[data-uni
   await page.waitForSelector(cmd('restart'));
   assert.equal(await page.locator('.awake').count(),0);
   assert.match(await page.textContent('#title'),/решена/);
-  assert.match(await page.textContent('#clock'),/2 \/ 9/);
+  assert.match(await page.textContent('#clock'),/4 \/ 11/);
   await click('#more',cmd('rewind'));await play();await ready();
   assert.equal(await page.locator('.awake').count(),2);
   await click('#more',cmd('configure'),cmd('field-5'),cmd('style-3'));

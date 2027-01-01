@@ -14,7 +14,7 @@ export function badge(s){
  const {stage,steps}=journey(s);
  const school=stage<0;
  const stars=(s.academy||0).toString(2).split('1').length-1;
- const progress=school?stars+' / 9':steps.filter(Boolean).length+' / 3';
+ const progress=school?stars+' / 11':steps.filter(Boolean).length+' / 3';
  return '<button data-act="journey" class="path-entry" aria-label="'+
   (school?'Школа арены':'Первые шаги')+' · '+progress+'">'+
   '<i aria-hidden="true">'+(school?'★':'⚑')+'</i><b>'+(school?'Школа':'Старт')+'</b><small>'+progress+'</small></button>';
@@ -49,7 +49,7 @@ export function guide(s){
  return '<div class="stack path-guide"><div class="path-steps">'+names.map((name,i)=>
   '<div class="'+(steps[i]?'done':i===stage?'now':'')+'"><b>'+(steps[i]?'✓':i+1)+'</b>'+name+'</div>').join('')+
   '</div><p>'+detail+'</p>'+action+
-  '<a href="./duel.html?play=academy" class="btn full '+(stage<0?'primary':'line')+'">Школа арены · 9 задач</a></div>';
+  '<a href="./duel.html?play=academy" class="btn full '+(stage<0?'primary':'line')+'">Школа арены · 11 задач</a></div>';
 }
 export function compact(n){
  if(!Number.isFinite(n)||Math.abs(n)<10000)return Number(n).toLocaleString('ru-RU');

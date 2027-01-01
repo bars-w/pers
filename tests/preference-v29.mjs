@@ -1,0 +1,11 @@
+import {evaluate} from '../scripts/preference.mjs';
+import assert from 'node:assert/strict';
+const rows=Array.from({length:100},(_,i)=>({id:String(i),experience:i<50?'new':'experienced',first:i%2?'castle':'beast',choice:i<60?'beast':i<90?'castle':'neither',opponent:'human'}));
+const result=evaluate(rows);
+assert(result.threshold);
+assert.equal(result.groups.all.neither,10);
+assert(!evaluate(rows.slice(0,12)).threshold);
+assert.throws(()=>evaluate([...rows,rows[0]]));
+assert(!evaluate(rows.map(r=>({...r,first:'castle'}))).threshold);
+rows[0].choice='neither';
+assert(!evaluate(rows).threshold);

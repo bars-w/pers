@@ -1,0 +1,38 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BEAST//BREAK · Наблюдение за дуэлью</title>
+<style>body{max-width:640px;margin:auto;padding:20px;background:#141829;color:#f6f5eb;font:17px/1.5 system-ui}label{display:block;margin:14px 0}input,select,button{background:#242d44;color:white;padding:10px;border:1px solid #798aa6;border-radius:8px;font:inherit;max-width:90%}button{background:#86f1ce;color:#121829;font-weight:bold;margin:5px}small,output{color:#92eaca}input[type=checkbox]{width:22px;height:22px}</style>
+<small>BEAST//BREAK · v25</small><h1>Наблюдение за дуэлью</h1>
+Одна запись на матч. Используйте коды без имён. Данные остаются в этой вкладке до выгрузки. При перезагрузке они исчезнут.
+<form id="study">
+<label><input required type="checkbox" name="consent"> Оба игрока согласились на запись показателей</label>
+<label>Код пары и номер боя <input required pattern="[A-Za-z0-9_-]{1,16}" name="match" placeholder="P01-1"></label>
+<label>Версия <select name="version"><option>Контроль</option><option>Вариант</option></select></label>
+<label>Режим <select name="mode"><option>Поиск PvP</option><option>Приглашение</option><option>ИИ</option></select></label>
+<label>Стороны <select name="side"><option>А слева</option><option>Б слева</option></select></label>
+<label>Поиск, с <input name="queue" type="number" min="0" required></label>
+<label>От первого выбора до исхода, с <input name="duration" type="number" min="1" required></label>
+<label>Из них выбор, с <input name="choice" type="number" min="0" required></label>
+<label>Из них анимации, с <input name="animation" type="number" min="0" required></label>
+<label>Исход <select name="result"><option>А</option><option>Б</option><option>Ничья</option><option>Обрыв</option></select></label>
+<label>Проигравший объяснил решающий момент <select name="understood"><option>Нет данных</option><option>Да</option><option>Нет</option></select></label>
+<label>Добровольно начали реванш за 5 минут <select name="again"><option>Не предлагался свободный выбор</option><option>Да</option><option>Нет</option></select></label>
+<label>Основное затруднение <select name="issue"><option>Нет</option><option>Выбор</option><option>Лечение</option><option>Анимации</option><option>Сеть</option><option>Непонятный исход</option><option>Другое</option></select></label>
+<button>Добавить матч</button></form>
+<button id="save" disabled>Скачать JSON</button><output id="summary"></output>
+<script>
+const rows=[], form=document.querySelector('form'), out=document.querySelector('output'), download=document.querySelector('#save');
+form.onsubmit=e=>{
+ e.preventDefault();
+ const row=Object.fromEntries(new FormData(form));
+ for(const k of ['queue','duration','choice','animation'])row[k]=Number(row[k]);
+ if(row.choice+row.animation>row.duration)return out.textContent='Проверьте сумму времени';
+ if(rows.some(r=>r.match===row.match))return out.textContent='Код матча уже занят';
+ rows.push(row);form.reset();download.disabled=false;
+ out.textContent='Записано матчей — '+rows.length;
+};
+download.onclick=()=>{
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}));
+ link.download='pilot-v25.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+</script></html>

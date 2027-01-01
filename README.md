@@ -1,5 +1,7 @@
 # BEAST//BREAK — Arena of Beasts
 
+[Темп боя и тесты v25](design/build-v25/README.md) · [План до выпуска](design/roadmap-v25-v34.md)
+
 **[v22 · Проверка всех 80 приёмов](design/build-v22/README.md)** · **[Закрытый пилот · Проверка рейтинга и бота](design/build-v24/README.md)**
 
 [Чек-лист готовности BEAST//BREAK](CHECKLIST.md) · [План стратегических боёв и мультиплеера](design/arena-pvp.md)
@@ -13,7 +15,7 @@ Serve the `dist/` directory on any static HTTPS web host. Locally run `python3 -
 
 [Запуск, скриншоты и проверка баланса](design/build-v21/README.md) · [Статус плана](design/arena-pvp.md#работы-и-приёмка)
 
-Run `node server/start.mjs` with Node.js 24 and open http://127.0.0.1:8080/. Choose four heroes once in «Отряд». «В бой» enters the arena immediately, searches for an opponent at your level and starts a labelled AI duel after five seconds without a match. «С другом» creates a single-use link. Open it in a separate browser profile. «Тренировка» offers six fields, four bot styles, tactical advice and a one-round rewind. «Школа арены» contains nine puzzles.
+Run `node server/start.mjs` with Node.js 24 and open http://127.0.0.1:8080/. Choose four heroes once in «Отряд». «В бой» enters the arena immediately, searches for an opponent at your level and starts a labelled AI duel after five seconds without a match. «С другом» creates a single-use link. Open it in a separate browser profile. «Тренировка» offers six fields, four bot styles, tactical advice and a one-round rewind. «Школа арены» contains eleven puzzles.
 
 The static build supports offline training and the original campaign. Multiplayer requires the included server on the same origin. It stores data in `.arena/` by default. Ranked play and medals are disabled by default. The private pilot uses normalized stats and a separate server profile.
 

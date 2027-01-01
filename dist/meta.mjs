@@ -83,7 +83,7 @@ export function normalizeState(raw,now=Date.now()){
  if(!raw||![1,2,3].includes(raw.version)||!raw.owned||!Array.isArray(raw.team)||raw.team.length!==4||new Set(raw.team.map(Number)).size!==4||!raw.team.every(id=>knownBeastId(id)&&raw.owned[id]))return base;
  let s={...base,...raw,version:3,owned:{},cardBook:{...(raw.cardBook||{})},wildcards:Array.isArray(raw.wildcards)?raw.wildcards.slice(0,4):[20,8,0,0],pity:{...base.pity,...raw.pity},vip:{...base.vip,...raw.vip},login:{...base.login,...raw.login},settings:{...base.settings,...raw.settings},purchases:{...raw.purchases}};
  s.settings.sound=s.settings.sound!==false;
- s.academy=Number.isSafeInteger(s.academy)&&s.academy>=0?s.academy&511:0;
+ s.academy=Number.isSafeInteger(s.academy)&&s.academy>=0?s.academy&2047:0;
  s.settings.volume=Number.isFinite(s.settings.volume)?clamp(Math.round(s.settings.volume),0,100):65;
  s.settings.musicVolume=Number.isFinite(s.settings.musicVolume)?clamp(Math.round(s.settings.musicVolume),0,100):32;
  if(typeof s.settings.music!=='boolean')delete s.settings.music;

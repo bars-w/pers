@@ -6,6 +6,7 @@ import * as T from './tactics.mjs';
 import {load,playerLevel,save as store} from './meta.mjs';
 import {ELEMENTS} from './data.mjs';
 import {academy,drills,solved,lessonHint} from './challenges.mjs';
+import {review} from './turn-review.mjs';
 import * as Practice from './practice.mjs';
 import * as Guide from './practice-ui.mjs';
 import {periodFor} from './cast.mjs';
@@ -224,7 +225,7 @@ function render(){
   }
   hint.textContent=warning||[match?.end?.reason,pivot?eventText(pivot):'Раундов сыграно · '+history.length].filter(Boolean).join(' · ');
   actions.innerHTML=row((reward?'Рейтинг '+(reward.change>=0?'+':'')+reward.change+' · Медали +'+reward.medals+'<br>':'')+
-    (last?button('replay','Смотреть бой'):'')+(!online&&last?button('rewind','Переиграть раунд'):''));
+    (last?button('replay','Повтор')+(!online?button('journal','Разбор'):''):'')+(!online&&last?button('rewind','Переиграть раунд'):''));
   footer.innerHTML=button('home','В город')+(online?button('journal','Разбор'):button('restart','Реванш'))+
     (online&&match.mode!=='bot'&&!lastReplay?button('rematch',match.wants?'Ждём…':'Реванш','gold',match.wants):button('again','Ещё бой','gold'));return;
  }
@@ -313,6 +314,17 @@ function advice(){
   button('useAdvice',orders.length?'Заменить мои приказы':'Выбрать эти приказы','gold')+
   '<small>Ход начнётся после подтверждения или по таймеру.</small>'+button('close','Решу сам'));
 }
+function reviewCard(){
+ if(!ended()||!history.length)return '';
+ const r=review(history,side);
+ if(!r)return '';
+ const swap=r.order?(r.replaced?'Вместо «'+summary(r.replaced)+'» — «':'Дополнительный приказ «')+summary(r.order)+'».':'';
+ return '<section class="lesson"><strong>Самая большая потеря здоровья · раунд '+r.round+'</strong>'+
+  '<p>Здоровье отряда за раунд снизилось на '+r.lost+'. Осталось '+r.hp+'.</p>'+
+  (r.timeout?'<p>Время вышло. Сработала автоматическая защита.</p>':r.order?
+   '<p>'+swap+' При тех же приказах соперника в конце раунда у отряда было бы на '+r.saved+' здоровья больше.</p>':'')+
+  button('pivot-'+history.findIndex(h=>h.before.round===r.round),'Посмотреть этот обмен')+'</section>';
+}
 function journal(){
  const lesson=!online&&drill>=0?Guide.lessonCard(drill,earned,stars):'';
  const stats=history.length?Guide.resultStats(b,side,history):'';
@@ -320,7 +332,7 @@ function journal(){
   [side,1-side].map(s=>'<p><b>'+(s===side?'Вы':'Соперник')+'</b> · '+(h.timeout[s]?'Пропуск':h.plans[s].map(summary).join(', ')||'Нет действий')+'</p>').join('')+
   '<p>'+eventsOf(h).map(eventText).join('<br>')+'</p>'+
   (!animating&&(!online||ended())?button('watch-'+i,'Посмотреть этот раунд'):'')+'</details>').join('');
- show('Хроника дуэли',(canAdvise()?button('advice','Совет тактика · раунд '+b.round,'gold'):'')+lesson+stats+
+ show('Хроника дуэли',(canAdvise()?button('advice','Совет тактика · раунд '+b.round,'gold'):'')+lesson+stats+reviewCard()+
   (turns||'<p>События появятся после первого хода.</p>'));
 }
 // Display already resolved frames. Changing speed, pausing training and
@@ -728,7 +740,7 @@ document.addEventListener('click',async e=>{
   activity++;view.clear();animating=false;
  }
  if(animating)return;
- if(cmd.startsWith('watch-')&&(!online||ended())){
+ if((cmd.startsWith('watch-')||cmd.startsWith('pivot-'))&&(!online||ended())){
   popup.close();localPause();return animate([history[+cmd.slice(6)]],true);
  }
  if(cmd==='rewind'&&history.length&&!online){popup.close();rewind();return}
