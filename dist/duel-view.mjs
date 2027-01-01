@@ -172,6 +172,8 @@ export class DuelView{
   this.action={start:performance.now(),duration,actor,to,events,pose,hits,target:aim?.t};
   this.scene?.invalidate();
   if(this.reduced)return;
+  for(const e of events)if(e.kind==='block')
+   this.arc(before.units[e.a],before.units[e.t],'#6dffdb',duration);
   const el=this.figure(actor);
   if(el&&act){
    el.classList.add('acting');
@@ -228,6 +230,17 @@ export class DuelView{
   const {events,to,hits}=this.action;
   const labels=new Map();
   for(const e of events){
+   if(e.kind==='block'){
+    const p=this.at(this.state.units[e.t]);
+    if(p){
+     const protectedUnit=document.createElement('span');
+     protectedUnit.className='intercept-label';
+     protectedUnit.textContent='⬡ Перехват';
+     protectedUnit.style.left='clamp(48px,'+p.x+'px,100% - 48px)';
+     protectedUnit.style.top=p.y+'px';
+     this.particles.append(protectedUnit);
+    }
+   }
    const prefix=codes[e.kind];
    if(prefix&&e.n>0){
     const row=labels.get(e.t)||[];

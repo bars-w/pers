@@ -3,7 +3,8 @@ import {getBeast} from './data.mjs';
 
 export function journey(s,now=Date.now()){
  const levelled=Object.values(s.owned).some(o=>o.level>1);
- const steps=[!!s.finishedBattle,!!s.openedChest,levelled],stage=steps.indexOf(false);
+ const trained=(s.academy&1536)===1536; // Both interception lessons, IDs 9 and 10.
+ const steps=[trained||!!s.finishedBattle,!!s.openedChest,levelled],stage=steps.indexOf(false);
  const hero=s.team.find(id=>canUpgrade(s,id))??Object.keys(s.owned).map(Number).find(id=>canUpgrade(s,id));
  const cost=c=>c.readyAt&&c.readyAt<=now?0:CHESTS[c.type].keys;
  const chest=s.chests.slice().sort((a,b)=>cost(a)-cost(b)||(a.readyAt||Infinity)-(b.readyAt||Infinity))[0];
@@ -24,8 +25,8 @@ export function guide(s){
  const names=['Заверши бой','Открой сундук','Усиль героя'];
  let action='',detail='';
  if(stage===0){
-  action='<button class="btn primary full" data-act="battle" data-mode="campaign">Кампания · Глава '+s.stage+'</button>';
-  detail='Выбери приём внизу, затем нажми на подсвеченного врага. Можно включить «Авто». Для первого шага подойдёт любой исход боя.';
+  action='<button class="btn line full" data-act="battle" data-mode="campaign">Кампания · Глава '+s.stage+'</button>';
+  detail='Спаси союзника в двух коротких уроках или сразу сыграй бой в кампании.';
  }else if(stage===1){
   if(gift){
    action='<button class="btn primary full" data-act="firstGift">Забрать бесплатный сундук</button>';
@@ -48,8 +49,10 @@ export function guide(s){
  }else detail='Твой отряд готов. В школе арены за один, два или три раунда можно испытать связки, перехват и ярость.';
  return '<div class="stack path-guide"><div class="path-steps">'+names.map((name,i)=>
   '<div class="'+(steps[i]?'done':i===stage?'now':'')+'"><b>'+(steps[i]?'✓':i+1)+'</b>'+name+'</div>').join('')+
-  '</div><p>'+detail+'</p>'+action+
-  '<a href="./duel.html?play=academy" class="btn full '+(stage<0?'primary':'line')+'">Школа арены · 11 задач</a></div>';
+  '</div><p>'+detail+'</p>'+(stage===0?'':action)+
+  '<a href="./duel.html?play=academy" class="btn full '+(stage<=0?'primary':'line')+'">'+
+   (stage===0?'Научиться перехвату':'Школа арены · 11 задач')+'</a>'+
+   (stage===0?action:'')+'</div>';
 }
 export function compact(n){
  if(!Number.isFinite(n)||Math.abs(n)<10000)return Number(n).toLocaleString('ru-RU');

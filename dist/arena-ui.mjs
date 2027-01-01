@@ -95,10 +95,11 @@ function unitTile(state,owner,pos,targets){
  const hazard=T.alive(state,1-owner).some(v=>v.cast?.col===pos%2);
  const spot=state.field&&state.spot===pos&&(state.field!==4||state.walls[owner])&&(state.field!==5||state.beacon<state.round);
  const order=orders.findIndex(o=>o.a===u?.id);
- const tag=[u?.cast?'⚡ Удар 1':null,hazard?'⚠ Удар 1':null,spot?fieldName[state.field]+' 1':null].filter(Boolean).join(' · ');
+ const lessonTarget=!online&&drill===9&&u?.id===2&&isActing();
+ const tag=[lessonTarget?'Под ударом':null,u?.cast?'⚡ Удар 1':null,hazard?'⚠ Удар 1':null,spot?fieldName[state.field]+' 1':null].filter(Boolean).join(' · ');
  const choice=targets.find(o=>onCell(o,u,pos,owner));
  const chosen=u&&isActing()&&u.id===selected;
- const cls=['tile',enemy?'foe':'',hazard||spot&&[1,3].includes(state.field)?'threat':'',choice?'target':'',
+ const cls=['tile',enemy?'foe':'',lessonTarget||hazard||spot&&[1,3].includes(state.field)?'threat':'',choice?'target':'',
   chosen?'chosen':'',u?.form?(u.hero===0?'awake flame':'awake stone'):'',!u?'empty':'',spot?'spot':''].join(' ');
  const label=(enemy?'Соперник':'Ваш отряд')+', '+(pos<2?'передний':'задний')+' ряд, '+(pos%2?'справа':'слева');
  const open='<button class="'+cls+'" data-cell="'+owner+'-'+pos+'" aria-pressed="'+!!chosen+'" '+
@@ -193,6 +194,8 @@ function render(){
  board(b);updateTime();
  const title=$('#title'),actions=$('#actions'),footer=$('#orders'),hint=$('#hint');
  const u=b.units[selected],options=optionList(),field=T.fields[b.field];
+ const intro=!online&&(drill===9||drill===10);
+ actions.classList.toggle('intro',intro&&!!u&&isActing());
  const menu=$('#mode');
  menu.disabled=online||locked;
  if(drill>=0&&!online)$('#place').textContent=drills[drill].name;
@@ -219,7 +222,9 @@ function render(){
    title.textContent=earned?'★ Задача решена!':outcome(w)+' · ☆';
    hint.textContent=warning||(earned?'Цель выполнена · '+drills[drill].name:drills[drill].goal);
    actions.innerHTML=row(button('journal',earned?'Разбор':'Подсказка и разбор')+button('replay','Повтор'));
-   footer.innerHTML=button('school','Задачи')+button('restart','Заново')+
+   if(intro&&!earned&&!warning)hint.textContent='Защита прикрыла самого Брума. Попробуйте перехватить удар по союзнику.';
+   if(intro&&earned&&!warning)hint.textContent=drill===9?'Брум принял удар. Зик выжил!':'Искра спасена! Вернитесь в город или продолжите уроки.';
+   footer.innerHTML=(drill===10&&earned?button('path','В город'):button('school','Задачи'))+button('restart','Заново')+
     (earned?button(next===undefined?'school':'drill'+next,next===undefined?'Итоги':'Далее ›','gold'):button('rewind','Изменить ход','gold'));
    return;
   }
@@ -246,8 +251,8 @@ function render(){
   else if(preview.some(e=>e.kind==='miss'&&b.units[e.a].side===side))hint.textContent='Один приказ может пропасть. Проверьте цели и скорость.';
  }
  if(u){
-  const h=T.hero(u),moves=[0,1,2,3,'shift','guard','riposte',h.role==='tank'?'block':'burst'];
-  if(h.role==='tank'&&b.gauge[side]>=100)moves.push('burst');
+  const h=T.hero(u),moves=intro?['guard','block']:[0,1,2,3,'shift','guard','riposte',h.role==='tank'?'block':'burst'];
+  if(!intro&&h.role==='tank'&&b.gauge[side]>=100)moves.push('burst');
   if(options.some(o=>o.k==='take'))moves.push('take');
   actions.innerHTML=moves.map(k=>{
    const s=typeof k==='number'&&h.skills[k],available=options.some(o=>o.k===k);
@@ -255,7 +260,8 @@ function render(){
    const cost=s?s.cost+' ϟ':k==='burst'?b.gauge[side]+'%':icons[k];
    const picture=s||k==='guard'||k==='burst'?skillMark(h,k):'<i class="tactic-glyph">'+icons[k]+'</i>';
    const label=T.label(u,k);
-   return '<button class="move '+(k===kind?'picked':'')+'" style="--tone:'+(s?h.e.color:'#bf9dd7')+'" data-key="'+k+'" aria-pressed="'+(k===kind)+'" aria-label="'+label+(s?' · энергия '+s.cost:'')+'" title="'+label+'" '+(available?'':'disabled')+'>'+picture+moveCaption(desc)+'<small>'+(s||k==='burst'?cost:'')+'</small></button>';
+   const caption=intro?(k==='guard'?'Защита':'Перехват'):null;
+   return '<button class="move '+(k===kind?'picked':'')+'" style="--tone:'+(s?h.e.color:'#bf9dd7')+'" data-key="'+k+'" aria-pressed="'+(k===kind)+'" aria-label="'+label+(s?' · энергия '+s.cost:'')+'" title="'+label+'" '+(available?'':'disabled')+'>'+picture+(intro?'<span>'+caption+'</span>':moveCaption(desc))+'<small>'+(s||k==='burst'?cost:'')+'</small></button>';
   }).join('');
  }else actions.innerHTML=row(orders.length?orders.map(summary).join('<br>'):'Выберите бойца на поле');
  footer.innerHTML=[0,1].map(i=>{
@@ -646,6 +652,7 @@ document.addEventListener('click',async e=>{
  fx.play('tap');
  const cmd=el.dataset.cmd||el.id;
  if(cmd==='close'){if(mode==='profile'&&!match)location.replace('./');popup.close();return}
+ if(cmd==='path'&&!online)return location.replace('./#first-steps');
  if(cmd==='home')return location.replace('./');
  if(cmd==='again')return location.replace(!online&&mode==='train'?'./duel.html?play=train':'./duel.html');
  if(cmd==='graphics'){

@@ -937,6 +937,10 @@ if(screen==='sanctuary'){
 }
 },1000);
 saveNow();openScreen('home',true);
+if(location.hash==='#first-steps'){
+ history.replaceState(null,'',location.pathname+location.search);
+ showPath();
+}
 connect({pause:resumeGame,back(){
  if($('.training-room[open]'))$('.training-room').close();
  else if(screen==='battle'&&battleDone)retreat('home');

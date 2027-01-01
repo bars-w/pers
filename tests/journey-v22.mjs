@@ -54,3 +54,12 @@ for(const [n,formatted] of [[4200,'4 200'],[9999,'9 999'],[10000,'10К'],[999999
  assert.equal(compact(n).replaceAll('\u00a0',' '),formatted);
 }
 console.log('v22 • first steps, loss, free timer, ready priority, no double claim, legacy saves and large amounts OK');
+const pupil=M.defaults();
+assert.match(guide(pupil),/Научиться перехвату/);
+for(const bit of [9,10]){
+ pupil.academy=1<<bit;
+ assert.equal(journey(pupil).stage,0);
+}
+pupil.academy=(1<<9)|(1<<10);
+assert.equal(journey(pupil).stage,1);
+assert.equal(pupil.finishedBattle,false);
