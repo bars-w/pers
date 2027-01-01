@@ -384,8 +384,7 @@ export function settle(s,won,mode,round){
  if(won&&s.battles%5===0)r.wildcards=[10,4,1,0];
  X.mergeRewards(r,X.battleExtra(s,won,mode,r.gold));reward(s,r,'Награда за '+(won?'победу':'бой'));s.history.unshift({won,mode,round,date:Date.now(),reward:r,sky:Star.earnBonds(s,won,mode),bonusClaimed:false});s.history=s.history.slice(0,30);return r;
 }
-export function offers(s,now=Date.now()){
- syncCalendar(s,now);
+function rotation(s,now){
  // UTC day numbers don't skip steps on month boundaries. A step of one visits
  // the full pool, even when its size is a multiple of the rarity index.
  const day=Math.floor(now/DAY);
@@ -393,9 +392,27 @@ export function offers(s,now=Date.now()){
   const pool=ROSTER.filter(b=>b.rarity===r&&!EVENT_EXCLUSIVE.includes(b.id));
   const b=pool[((day+7*i)%pool.length+pool.length)%pool.length];
   // Honour an offer already taken in this slot before updating from v17.
-  const claimed=s.offers.claimed.some(id=>getBeast(id)?.rarity===r);
+  const claimed=s.offers.date===dateKey(now)&&s.offers.claimed.some(id=>getBeast(id)?.rarity===r);
   return {b,cost:[65,105,175][i],claimed};
  });
+}
+export function offers(s,now=Date.now()){
+ syncCalendar(s,now);
+ return rotation(s,now);
+}
+export function heroRoute(s,id,now=Date.now()){
+ if(EVENT_EXCLUSIVE.includes(id)){
+  const current=eventInfo(now);
+  const next=eventInfo(Math.max(SEASON_ANCHOR,current.end));
+  const when=current.featured.id===id?'Сейчас':'С '+dateKey(next.featured.id===id?next.start:next.end)+' UTC';
+  return when+' в событии за 700 очков или 320 жетонов. У вас '+s.eventCoins+' жетонов.';
+ }
+ for(let d=0;d<=ROSTER.length;d++){
+  const t=now+d*DAY;
+  const slot=rotation(s,t).find(o=>o.b.id===id&&!o.claimed);
+  if(slot)return (d?dateKey(t)+' UTC':'Сегодня до 00:00 UTC')+' в магазине за '+slot.cost+' кристаллов. У вас '+s.gems+'.';
+ }
+ return 'Карточки выдаются из боевых сундуков и наград.';
 }
 export function buyOffer(s,id){let o=offers(s).find(x=>x.b.id===id);if(!o||o.claimed||!pay(s,{gems:o.cost},'Зверёк дня'))return false;s.offers.claimed.push(id);grantBeast(s,id);return true;}
 export const MARKETS=[

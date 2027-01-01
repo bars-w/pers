@@ -1,3 +1,4 @@
+import * as Diary from './economy-diary.mjs';
 import {Timeline} from './timeline.mjs';
 import {badge,guide,journey,compact} from './journey.mjs';
 import {City} from './city.mjs';
@@ -67,7 +68,7 @@ const bInfo=b=>RARITIES[b.rarity];
 function hydrate(root=document){
  for(let el of root.querySelectorAll('img[data-portrait]:not([src])'))el.src=cachedPortrait(el.dataset.portrait);
 }
-function saveNow(){M.syncCalendar(s);effects.configure(s.settings,paused);try{save(s)}catch(e){toast('Не удалось сохранить прогресс','error')}wallet();}
+function saveNow(){M.syncCalendar(s);effects.configure(s.settings,paused);try{save(s);Diary.record(s)}catch(e){toast('Не удалось сохранить прогресс','error')}wallet();}
 function wallet(){M.syncCalendar(s);['gold','gems','essence'].forEach(k=>{
  const el=$('#'+k),full=M.CURRENCY[k].name+' · '+fmt(s[k]);
  el.textContent=compact(s[k]);el.classList.toggle('long-amount',el.textContent.length>5);el.parentElement.title=full;el.parentElement.setAttribute('aria-label',full);
@@ -479,7 +480,7 @@ document.addEventListener('change',e=>{
  if(e.target.id==='volume'){saveNow();sound('crystal');}
  if(e.target.id==='musicVolume')saveNow();
 });
-function settings(){let quality=s.settings.quality||'auto';modal('Настройки','<div class="stack preferences"><a class="btn line" href="./duel.html?play=profile">Профиль арены и повторы</a>'+(canCache?'<button class="btn line" data-act="offline">Скачать игру для офлайна · до 65 МБ</button>':'')+'<div class="panel graphics-settings"><h3>Графика</h3><div class="quality-picks">'+[['auto','Авто'],['low','Экономия'],['balanced','Баланс'],['high','Высокое']].map(([key,name])=>'<button class="btn small '+(quality===key?'primary':'')+'" data-act="graphics" data-quality="'+key+'">'+name+'</button>').join('')+'</div><p>Игра запрашивает WebGL2 с приоритетом производительности. В режиме «Авто» разрешение зависит от частоты кадров.</p><p id="graphics-report" style="white-space:pre-line" role="status"></p><div class="row between"><b>Показывать FPS и нагрузку</b><button class="btn small '+(s.settings.monitor?'primary':'')+'" data-act="monitor">'+(s.settings.monitor?'Вкл':'Выкл')+'</button></div><a class="btn line full graphics-test" href="./performance.html">Проверить графику · 1 или 20 боёв</a></div>'+soundPanel()+'<div class="panel"><b>Локальные данные</b><p>Игра сохраняется в браузере. Экспортируй резервную копию для переноса.</p>'+(s.rosterArchive?'<p>В архиве сохранены герои и карты из прошлого состава. Открытых героев в архиве — '+Object.keys(s.rosterArchive.owned||{}).length+'. Архив входит в экспорт.</p>':'')+'<div class="row"><button class="btn small" data-act="export">Экспорт</button><button class="btn small" data-act="import">Импорт</button></div><input id="importInput" type="file" accept=".json,application/json" hidden></div><div class="panel"><b>Сброс прогресса</b><p>Безвозвратно удалить сохранение на этом устройстве.</p><button class="btn small" data-act="resetConfirm">Сбросить</button></div></div>',true);showGraphics($('#graphics-report'))}
+function settings(){let quality=s.settings.quality||'auto';modal('Настройки','<div class="stack preferences"><a class="btn line" href="./duel.html?play=profile">Профиль арены и повторы</a><button class="btn line" data-act="diary">Дневник экономики</button>'+(canCache?'<button class="btn line" data-act="offline">Скачать игру для офлайна · до 65 МБ</button>':'')+'<div class="panel graphics-settings"><h3>Графика</h3><div class="quality-picks">'+[['auto','Авто'],['low','Экономия'],['balanced','Баланс'],['high','Высокое']].map(([key,name])=>'<button class="btn small '+(quality===key?'primary':'')+'" data-act="graphics" data-quality="'+key+'">'+name+'</button>').join('')+'</div><p>Игра запрашивает WebGL2 с приоритетом производительности. В режиме «Авто» разрешение зависит от частоты кадров.</p><p id="graphics-report" style="white-space:pre-line" role="status"></p><div class="row between"><b>Показывать FPS и нагрузку</b><button class="btn small '+(s.settings.monitor?'primary':'')+'" data-act="monitor">'+(s.settings.monitor?'Вкл':'Выкл')+'</button></div><a class="btn line full graphics-test" href="./performance.html">Проверить графику · 1 или 20 боёв</a></div>'+soundPanel()+'<div class="panel"><b>Локальные данные</b><p>Игра сохраняется в браузере. Экспортируй резервную копию для переноса.</p>'+(s.rosterArchive?'<p>В архиве сохранены герои и карты из прошлого состава. Открытых героев в архиве — '+Object.keys(s.rosterArchive.owned||{}).length+'. Архив входит в экспорт.</p>':'')+'<div class="row"><button class="btn small" data-act="export">Экспорт</button><button class="btn small" data-act="import">Импорт</button></div><input id="importInput" type="file" accept=".json,application/json" hidden></div><div class="panel"><b>Сброс прогресса</b><p>Безвозвратно удалить сохранение на этом устройстве.</p><button class="btn small" data-act="resetConfirm">Сбросить</button></div></div>',true);showGraphics($('#graphics-report'))}
 function profile(){modal('Дрессировщик','<div class="stack"><div class="panel"><div class="row between"><h3>Уровень '+playerLevel(s)+'</h3><span class="pill">'+(s.xp%240)+' / 240 XP</span></div><div style="margin-top:10px">'+fill(s.xp%240,240)+'</div></div><div class="stats-grid"><div class="stat"><small>Трофеи</small><b>'+s.trophies+'</b></div><div class="stat"><small>Победы</small><b>'+s.wins+'</b></div><div class="stat"><small>Бои</small><b>'+s.battles+'</b></div></div><div class="panel"><div class="row between"><b>'+league(s).name+' лига</b><span class="pill">♜ '+s.trophies+'</span></div><div style="margin-top:10px">'+fill(s.trophies-league(s).min,(league(s).next||league(s).min+1)-league(s).min)+'</div></div><h3>Последние бои</h3>'+(s.history.map(h=>'<div class="result-stat"><span>'+(h.won?'✓ Победа':'Поражение')+' · '+(h.mode==='arena'?'Арена':'Кампания')+'</span><span>'+h.round+' раундов</span></div>').join('')||'<p>Ты ещё не сражался.</p>')+'<button class="btn full" data-meta="wallet">Кошелёк и карточки</button><button class="btn full" data-act="settings">Настройки</button></div>',true)}
 function refresh(){saveNow();switch(screen){case 'sky':renderSky();break;case 'home':renderHome();break;case 'collection':renderCollection();break;case 'team':renderTeam();break;case 'pass':renderPass();break;case 'quests':renderQuests();break;case 'shop':renderShop();break;case 'progress':renderProgress();break;case 'events':renderEvents();break;case 'vault':renderVault();break;case 'forge':renderForge();break;default:renderV3(screen);}}
 async function startBattle(mode){
@@ -887,6 +888,22 @@ document.addEventListener('click',async e=>{
  case 'battleSkill':chooseSkill(el.dataset.skill);break;
  case 'target':chooseTarget(id);break;
  case 'auto':auto=!auto;renderBattle();scheduleTurn();break;
+ case 'diary':{
+  const log=Diary.read();
+  modal('Дневник экономики','<div class="stack"><p>28 дней UTC только на этом устройстве. При сохранении записываются дни, бои, уровни и номера героев, сезон, сундуки и остатки валют. Автоматической отправки нет. При смене профиля удалите дневник.</p>'+(log?
+   '<p>Дней с записями — '+log.days.length+'</p><button class="btn line" data-act="diaryExport">Скачать JSON</button><button class="btn line" data-act="diaryStop">Остановить и удалить</button>':
+   '<button class="btn line" data-act="diaryStart">Согласен, начать запись</button>')+'</div>');
+  break;
+ }
+ case 'diaryStart':case 'diaryStop':
+  if(Diary.toggle(s,a==='diaryStart'))settings();else toast('Хранилище недоступно','error');
+  break;
+ case 'diaryExport':{
+  const log=Diary.read();if(!log)break;
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(log)],{type:'application/json'}));
+  a.download='economy.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);break;
+ }
  case 'settings':settings();break;
  case 'graphics':s.settings.quality=['auto','low','balanced','high'].includes(el.dataset.quality)?el.dataset.quality:'auto';saveNow();if(screen==='home')renderHome();settings();break;
  case 'monitor':s.settings.monitor=!s.settings.monitor;saveNow();if(screen==='home')renderHome();settings();break;

@@ -1,5 +1,7 @@
 # BEAST//BREAK — Arena of Beasts
 
+[Экономика и выбор героя v33](design/build-v33/README.md)
+
 [Дуэли событий v32](design/build-v32/README.md)
 
 [Друзья и кубок v31](design/build-v31/README.md)

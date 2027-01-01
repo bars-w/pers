@@ -36,7 +36,7 @@ function collect(s){
  }
  M.claimPassBonus(s);
 }
-export function playDay(s,clock,day,{games,baseline=false,account=()=>{},train=s.team,extra}){
+export function playDay(s,clock,day,{games,eventIndex=2,baseline=false,account=()=>{},train=s.team,extra}){
  let opened=0,maxRound=0,upgrades=0;
  function queue(){
   for(const c of [...s.chests]){
@@ -57,7 +57,7 @@ export function playDay(s,clock,day,{games,baseline=false,account=()=>{},train=s
  if(s.reserveRun)opened+=M.claimReserve(s,s.reserveRun.id).count;
  queue();account();
  for(let i=0;i<games;i++){
-  const mode=i===0?'campaign':i===2?'event':'arena';
+  const mode=i===0?'campaign':i===eventIndex?'event':'arena';
   if(mode==='event'){assert(M.eventEntry(s));account();}
   const battle=B.createBattle(s,mode);
   for(let step=0;battle.result===null;step++){

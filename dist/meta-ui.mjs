@@ -98,7 +98,7 @@ export function forgeView(s,page=0){
 export function beastDetail(s,b,tab='level'){
  let o=s.owned[b.id],st=M.effectiveStats(s,b.id),cards=s.cardBook[b.id]||0,required=o?M.cardNeed(o.level,b.rarity):M.CARD_UNLOCK[b.rarity],wild=s.wildcards[b.rarity]||0,r=RARITIES[b.rarity];
  let content='';
- if(!o){let event=M.EVENT_EXCLUSIVE.includes(b.id);content=`<div class="mx-card"><h3>Карточки для открытия</h3><div class="mx-number">${cards}/${required}</div>${progress(cards,required,r.color)}<p>${event?'Этот зверёк доступен в ротации событий.':'Карточки выдаются из боевых сундуков, магазина и наград.'}</p>${nav(event?'События':'Магазин',event?'events':'shop','primary')}</div><div class="mx-card locked-skills"><h3>Навыки зверька</h3>${b.skills.map((sk,i)=>`<button class="locked-move" data-act="preview" data-skill="${i}">${skillMark(b,i)}<span><b>${safe(sk.name)}</b><small>${safe(sk.desc)}</small></span><i>▶</i></button>`).join('')}</div>`;}
+ if(!o){let event=M.EVENT_EXCLUSIVE.includes(b.id);content=`<div class="mx-card"><h3>Карточки для открытия</h3><div class="mx-number">${cards}/${required}</div>${progress(cards,required,r.color)}<p>${M.heroRoute(s,b.id)}</p>${nav(event?'События':'Магазин',event?'events':'shop','primary')}</div><div class="mx-card locked-skills"><h3>Навыки зверька</h3>${b.skills.map((sk,i)=>`<button class="locked-move" data-act="preview" data-skill="${i}">${skillMark(b,i)}<span><b>${safe(sk.name)}</b><small>${safe(sk.desc)}</small></span><i>▶</i></button>`).join('')}</div>`;}
  else if(tab==='level'){
   let cost=M.levelCost(o.level,b.rarity),ascCost=20+10*(o.stars||0);
   // Simulate the higher level in an isolated view. Mastery also depends on this level.
