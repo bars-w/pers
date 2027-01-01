@@ -1,3 +1,4 @@
+import {contactsPanel,sharingPanel,cupPanel} from './social-ui.mjs';
 import * as Sync from './collection-sync.mjs';
 import {SAVE_KEY} from './meta.mjs';
 import {counters} from "./counters.mjs";
@@ -218,7 +219,14 @@ function render(){
   footer.innerHTML=button('exit','Отмена');return;
  }
  if(ended()){
-  const w=match?.end?.winner??b.winner,reward=profileEnabled&&match?.end?.rewards[side];
+  const w=match?.end?.winner??b.winner,reward=profileEnabled&&match?.end?.rewards?.[side];
+  if(match?.mode==='shared'){
+   title.textContent=w===2?'Ничья':w===3?'Отмена':w===0?'Победа нижней стороны':'Победа верхней стороны';
+   hint.textContent='Общий повтор · нижняя сторона показана от первого лица';
+   actions.innerHTML=row(button('replay','Смотреть снова'));
+   footer.innerHTML=button('home','В город')+button('journal','Разбор')+button('backProfile','Профиль');
+   return;
+  }
   title.textContent=outcome(w);
   const last=history.at(-1),log=last?eventsOf(last):[];
   const pivot=log.find(x=>['interrupt','combo','block','riposte','capture'].includes(x.kind))||log.filter(e=>e.kind==='ko').at(-1);
@@ -243,7 +251,7 @@ function render(){
    return;
   }
   footer.innerHTML=button('home','В город')+(online?button('journal','Разбор'):button('restart','Реванш'))+
-    (online&&match.mode!=='bot'&&!lastReplay?button('rematch',match.wants?'Ждём…':'Реванш','gold',match.wants):button('again','Ещё бой','gold'));return;
+    (online&&match.cup?button('backCup','К кубку','gold'):online&&match.mode!=='bot'&&!lastReplay?button('rematch',match.wants?'Ждём…':'Реванш','gold',match.wants):button('again','Ещё бой','gold'));return;
  }
  if(!isActing()){
   title.textContent=online&&match?.own?'Ход принят':'Синхронизация';
@@ -530,6 +538,68 @@ async function loadAccount(){
  account();
  $('#account-error').textContent=message;
 }
+let cupTimer,cupRound=0,cupBusy=false;
+async function cupAction(action){
+ if(cupBusy||!popup.open)return;
+ clearTimeout(cupTimer);
+ const anchor=$('#cup-status')||$('#account-error');
+ if(!anchor)return;
+ const extra={action};
+ if(action==='red'||action==='blue'){
+  extra.action='join';extra.side=Number(action==='blue');extra.code=$('#cup-code').value.trim();
+ }
+ if(action==='create')extra.side=0;
+ if(action==='ready'){extra.round=cupRound;extra.team=load().team}
+ cupBusy=true;
+ try{
+  const {room}=await access.request('cup',extra);
+  if(!anchor.isConnected||!popup.open)return;
+  if(room?.match)return location.replace('./duel.html?resume='+room.match);
+  cupRound=room?.results.length||0;
+  const stamp=JSON.stringify(room);
+  if(anchor.dataset.stamp!==stamp){
+   show('Командный кубок',cupPanel(room,button));
+   $('#cup-status').dataset.stamp=stamp;
+  }
+  if(room&&!room.cancelled&&(cupRound<2||room.unfinished)){
+   const active=$('#cup-status');
+   cupTimer=setTimeout(()=>{if(active.isConnected&&popup.open)cupAction('status')},1600);
+  }
+ }catch(e){
+  anchor.textContent=/^[А-Я]/.test(e.message)?e.message:'Связь прервана. Откройте кубок заново.';
+ }finally{cupBusy=false}
+}
+async function socialAction(cmd,el){
+ const [,action,kind,value,reason]=cmd.split(':');
+ if(action==='reportMenu'){
+  show('Причина жалобы','<p id="contact-status" role="status"></p>'+
+   [['conduct','Поведение'],['abuse','Злоупотребление'],['collusion','Сговор']].map(([key,title])=>
+    button('social:report:match:'+value+':'+key,title)).join('')+button('social:list','Отмена'));
+  return;
+ }
+ el.disabled=true;
+ try{
+  const args={action,reason};
+  if(kind==='ref'||kind==='match')args[kind]=value;
+  if(action==='watch')args.link=$('#watch-code').value.trim();
+  const data=await access.request('social',args);
+  if(!el.isConnected||!popup.open)return;
+  if(data.replay){
+   const replay=data.replay;
+   popup.close();localPause();online=true;polling=false;lastReplay=true;locked=true;
+   side=0;history=replay.history;b=replay.state;
+   match={mode:'shared',levels:[1,1],end:{winner:replay.winner,reason:'Общий повтор'}};
+   return animate(history,true);
+  }
+  if(data.reported)return show('Жалоба сохранена',button('social:list','К списку'));
+  if('allowed' in data)return show('Доступ к повтору',sharingPanel(data,value,button));
+  show('Друзья и повторы',contactsPanel(data.contacts,profile.history,button));
+  if(action!=='list')$('#contact-status').textContent='Список обновлён';
+ }catch(e){
+  const area=$('#contact-status')||$('#account-error');
+  if(area)area.textContent=/^[А-Я]/.test(e.message)?e.message:'Нет связи с сервером';
+ }finally{el.disabled=false}
+}
 let syncPreview;
 async function collectionAction(cmd,el){
  if(cmd==='collectionBack')return loadAccount();
@@ -710,7 +780,11 @@ async function boot(){
  online=true;
  try{
   await access.start();
-  if(mode==='profile')return loadAccount();
+  if(mode==='profile'){
+   await loadAccount();
+   if(params.has('cup')&&profile&&!profileActive)return cupAction('status');
+   return;
+  }
   if(params.has('resume'))return send('status',{match:params.get('resume')});
   await send(location.hash?'join':mode==='invite'?'invite':'find',{team,trainer:playerLevel(save),invite:location.hash.slice(1)});
  }catch(e){
@@ -725,6 +799,8 @@ document.addEventListener('click',async e=>{
  fx.play('tap');
  const cmd=el.dataset.cmd||el.id;
  if(cmd==='close'){if(mode==='profile'&&!match)location.replace('./');popup.close();return}
+ if(cmd==='backCup')return location.replace('./duel.html?play=profile&cup=1');
+ if(cmd==='backProfile')return location.replace('./duel.html?play=profile');
  if(cmd==='path'&&!online)return location.replace('./#first-steps');
  if(cmd==='home')return location.replace('./');
  if(cmd==='again')return location.replace(!online&&mode==='train'?'./duel.html?play=train':'./duel.html');
@@ -803,6 +879,8 @@ document.addEventListener('click',async e=>{
   if(reveal)input.select();
   return;
  }
+ if(cmd.startsWith('cup:')&&profile&&!profileActive)return cupAction(cmd.slice(4));
+ if(cmd.startsWith('social:')&&profile&&!profileActive)return socialAction(cmd,el);
  if(cmd.startsWith('collection')&&profile&&!profileActive)return collectionAction(cmd,el);
  if(['restore','newProfile','uploadTeam','downloadTeam'].includes(cmd))return changeAccount(cmd,el);
  if(cmd==='journal'){journal();return}

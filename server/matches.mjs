@@ -1,3 +1,5 @@
+import {cup,installCup} from './cup.mjs';
+import {install,blocked,social} from './social.mjs';
 import {validate,merge} from '../dist/collection-sync.mjs';
 import {RATING_START,PAIR_LIMIT,ratingDelta,unplayedLoss} from './rating.mjs';
 import {DatabaseSync} from 'node:sqlite';
@@ -40,6 +42,7 @@ export class Matches{
     CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY,closed INTEGER,data TEXT);
     CREATE TABLE IF NOT EXISTS queue(id TEXT PRIMARY KEY,invite TEXT UNIQUE,data TEXT);
     CREATE TABLE IF NOT EXISTS ledger(match TEXT,account TEXT,opponent TEXT,season INTEGER,at INTEGER,delta INTEGER,medals INTEGER,rated INTEGER,PRIMARY KEY(match,account));`);
+  install(this);installCup(this);
   this.atomic(()=>{
    // Additive migration from v21. The startup pass below also reschedules
    // interrupted games on databases created before these columns existed.
@@ -244,6 +247,7 @@ export class Matches{
   out.match={id,side,mode:m.mode,state:m.state,start:m.start,deadline:m.deadline,end:m.end,
    ready:m.ready[side],playing:isReady(m),levels:m.levels,miss:m.miss[side],style:m.mode==='bot'?m.style:null,
    own:m.pending[side],wants:m.rematch.includes(side)&&now-m.end.at<90000,last:m.history.at(-1),rounds:m.history.length};
+  if(m.cup)out.match.cup=true;
   const seen=client.match===id?client.seen:undefined;
   if(client.wire===2){
    const v=out.match;
@@ -265,6 +269,8 @@ export class Matches{
    check(id,'Нужен вход');
    let p=this.profile(id);
    const queued=this.get('queue',id);
+   if(x.cmd==='cup')return cup(this,p,x);
+   if(x.cmd==='social')return social(this,p,x);
    if(x.cmd==='status')return this.view(p,p.current||(!queued&&x.match||null),x);
    if(x.cmd==='collection'||x.cmd==='saveCollection'){
     const saved=this.sql('SELECT revision,data FROM collections WHERE profile=?').get(id);
@@ -300,13 +306,13 @@ export class Matches{
     if(x.cmd==='join'){
      check(typeof x.invite==='string'&&x.invite.length>0);
      const host=this.sql('SELECT id FROM queue WHERE invite=?').get(x.invite);
-     check(host&&host.id!==id,'Приглашение истекло');
+     check(host&&host.id!==id&&!blocked(this,id,host.id),'Приглашение истекло');
      this.pair(this.profile(host.id),p,'friend');
     }else if(x.cmd==='invite')this.queue(p,key());
     else{
      const me={level:level(p),power:power(p.team)};
      const [q]=this.sql('SELECT data FROM queue WHERE invite IS NULL').all().map(row=>JSON.parse(row.data))
-       .filter(y=>compatible(me,y)).sort((a,b)=>Math.abs(me.power-a.power)-Math.abs(me.power-b.power)||a.since-b.since);
+       .filter(y=>compatible(me,y)&&!blocked(this,id,y.id)).sort((a,b)=>Math.abs(me.power-a.power)-Math.abs(me.power-b.power)||a.since-b.since);
      if(q)this.pair(this.profile(q.id),p,'public');
      else this.queue(p);
     }
@@ -317,7 +323,7 @@ export class Matches{
    check(m&&m.ids.includes(id));
    const i=m.ids.indexOf(id);
    if(x.cmd==='rematch'){
-    check(m.end&&p.last===m.id&&!p.current&&!queued&&m.mode!=='bot'&&this.clock()-m.end.at<90000);
+    check(m.end&&!m.cup&&!blocked(this,...m.ids)&&p.last===m.id&&!p.current&&!queued&&m.mode!=='bot'&&this.clock()-m.end.at<90000);
     if(!m.rematch.includes(i))m.rematch.push(i);
     if(m.rematch.length===2){
      const other=this.profile(m.ids[1-i]);

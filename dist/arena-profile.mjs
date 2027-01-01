@@ -94,7 +94,7 @@ export function accountPanel({profile,ranked,current,stale,local,button}){
  const records=(profile?.history||[]).map(h=>button('record-'+h.id,(h.mode==='bot'?'ИИ':'Игрок')+' · '+
   (h.winner===h.side?'Победа':h.winner===2?'Ничья':h.winner===3?'Отмена':'Поражение')+' · '+new Date(h.at).toLocaleDateString('ru'))).join('');
  return summary+(current?button('resume','Продолжить встречу','gold'):'')+squad+
-  (profile&&!current?button('collectionSync','Копия коллекции'):'')+
+  (profile&&!current?button('social:list','Друзья и повторы')+button('cup:status','Командный кубок · 2 × 2')+button('collectionSync','Копия коллекции'):'')+
   (stale?'<p>Доступ на этом устройстве завершён. Используйте новый код со второго устройства или создайте отдельный профиль.</p>':secret)+
   (!current?restore:'<p id="account-error" role="status"></p>')+
   (stale?button('newProfile','Создать отдельный профиль'):'')+
