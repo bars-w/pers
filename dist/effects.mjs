@@ -51,7 +51,10 @@ function stamp(c,x,y,r,col,p,kind){
   for(let i=0;i<3;i++)arc(c,x,y+r*(.29-.64*p+i*.10),r*(.18+p*.24),col,2,.37);
  }else if(kind==='stun'||kind==='break'||kind==='skip'){
   for(let i=0;i<3;i++){let a=tau*i/3+p*tau;glow(c,x+r*.23*cos(a),y-r*.4+r*.086*sin(a),.12*r,'#ffb32a')}
- }else if(kind==='burn'||kind==='burnTick'){glow(c,x,y,.49*r,'#ff5526');rays(c,x,y,.612*r,16,col,p,1)}
+ }else if(kind==='burn'){
+  // Application is a warning at the feet. Reserve the full flash for damage.
+  glow(c,x,y+.34*r,.28*r,col,.64);rays(c,x,y+.34*r,.49*r,12,col,p,1)
+ }else if(kind==='burnTick'){glow(c,x,y,.49*r,'#ff5526');rays(c,x,y,.612*r,16,col,p,1)}
  else{glow(c,x,y,r*.422*(1-p),col);rays(c,x,y,r*.771,23,col,p,.7);arc(c,x,y,r*(.082+p*.345),col,1.96*(1-p),.81)}
  c.restore()
 }
@@ -159,7 +162,7 @@ function statuses(c,S,r,t){
 }
 // Fade overlapping spell light near each face, leaving impacts at ground
 // level intact. Status icons and hit feedback are drawn above this pass.
-function softenGroupSpell(c,S,targets,r){
+function softenSpell(c,S,targets,r){
  c.save();c.globalCompositeOperation='destination-out';
  for(const m of targets){
   if(!m.m.visible)continue;
@@ -210,9 +213,8 @@ export function effects(S,now,t,p,floorOnly=false){
   c.fillStyle=i%4?'#ffabd3a4':'#fff3fae3';c.fill()
  }
  c.save();c.globalCompositeOperation='lighter';
- const group=S.mode==='battle'&&q?.targets.length>1;
- if(!group)statuses(c,S,r,t);
  if(q&&p<1){
+  const group=q.targets.length>1;
   let a=S.point(q.actor.m.position,1.16),b=S.point(q.target.m.position,1.151),heal=q.skill.type.includes('heal'),shield=q.pose==='guard',color=heal?'#43e89b':shield?'#74cbff':tint[q.element],pwr=q.ult?1.34:1;
   // Reserve foreground for the moving weapon when inspecting a single hero.
   // Large area spells are projected onto the effects canvas behind the actor.
@@ -254,7 +256,7 @@ export function effects(S,now,t,p,floorOnly=false){
    }
    for(let [i,m] of q.targets.entries()){
     let u=S.point(m.m.position,1.12);
-    if(!inspecting&&q.skill.type==='teamheal'){
+    if(!inspecting&&heal){
      // The actual heal event supplies the crosses and glow, only for HP gained.
      c.save();c.globalAlpha=Math.sin(d*PI);
      arc(c,u.x,u.y+.36*r,.36*r,color,2,.29);c.restore();
@@ -269,17 +271,16 @@ export function effects(S,now,t,p,floorOnly=false){
     }
    }
   }
+  if(!inspecting&&!shield&&p>.15&&p<.965)softenSpell(c,S,q.targets,r);
  }
- if(group){
-  if(p>.15&&p<.965)softenGroupSpell(c,S,q.targets,r);
-  statuses(c,S,r,t);
- }
+ statuses(c,S,r,t);
  for(let ev of S.hits){
   // The caster can still be lunging when the party receives its shields.
   const anchor=ev.type==='shield'?ev.r.m.position:ev.r.base;
   const a=S.point(anchor,1.192),u=sat((now-ev.start)/ev.duration);
   c.save();c.globalCompositeOperation='source-over';
-  stamp(c,a.x,a.y,r*(ev.type==='damage'?.78:1),ev.color,u,ev.type);
+  const shift=ev.type==='damage'&&q?.targets.length===1?.1*r:0;
+  stamp(c,a.x,a.y+shift,r*(ev.type==='damage'?.78:1),ev.color,u,ev.type);
   c.restore();
   if(!S.reduced)fracture(c,a,r,ev,u)}
  c.restore()
@@ -351,7 +352,7 @@ function signature(c,S,q,t,p,r,a,b){
    c.restore()
   }
  }
- if(q.index===1&&skill.type==='stun')stamp(c,b.x,b.y,r,'#ffd679',phase,'stun');
+ if(S.mode==='single'&&q.index===1&&skill.type==='stun')stamp(c,b.x,b.y,r,'#ffd679',phase,'stun');
  if(q.pose==='nova'){
   c.globalAlpha=weight*.56;c.strokeStyle='#fff3cd';c.lineWidth=r*.025;
   c.beginPath();c.moveTo(b.x+.76*r,b.y-.85*r);c.lineTo(b.x+.13*r,b.y-.15*r);c.lineTo(b.x+.3*r,b.y-.19*r);c.lineTo(b.x-.57*r,b.y+.49*r);c.stroke()

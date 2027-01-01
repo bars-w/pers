@@ -3,7 +3,7 @@ import {badge,guide,journey,compact} from './journey.mjs';
 import {City} from './city.mjs';
 import {showGraphics} from './graphics.mjs';
 import {SoundEffects,impactCues,musicOn} from './sfx.mjs';
-import {eventLabels,eventText,eventColor,accent,shimmer,turnPage,treasure,stopAccents} from './feedback.mjs';
+import {battleFeedback,eventText,eventColor,accent,shimmer,turnPage,treasure,stopAccents} from './feedback.mjs';
 import * as Star from './starlight.mjs';
 import * as Fest from './festival-ui.mjs';
 import {periodFor} from './cast.mjs';
@@ -581,10 +581,8 @@ function renderBattle(){
 }
 function showEvents(events,base){
  const arena=$('#battleStage'),rows={};
- for(const ev of events){
-  if(ev.kind==='damage'||eventText(ev))stage?.burst(ev.id,eventColor(ev,base),ev.kind,ev);
- }
- const labels=eventLabels(events);
+ const {labels,hits}=battleFeedback(events);
+ for(const ev of hits)stage?.burst(ev.id,eventColor(ev,base),ev.kind,ev);
  if(!labels.length)return;
  const counts={};
  for(const ev of labels)counts[ev.id]=(counts[ev.id]||0)+1;

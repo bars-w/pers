@@ -23,19 +23,25 @@ export function eventText(e){
   default:return names[e.kind]||'';
  }
 }
-export function eventLabels(events){
- const labels=[];
+// A ward or a second heal can land in the same action. Render each total
+// once without changing the combat log or losing fully absorbed hits.
+export function battleFeedback(events){
+ const labels=[],hits=[];
  for(const e of events){
   if(e.absorbed)labels.push({id:e.id,kind:'absorb',n:e.absorbed});
-  // Ward and party protection can be granted on the same hit.
-  if(e.kind==='shield'){
-   const prev=labels.find(row=>row.kind==='shield'&&row.id===e.id);
-   if(prev){prev.n+=e.n;continue;}
+  const visible=!!eventText(e);
+  if(!visible&&e.kind!=='damage')continue;
+  if(e.kind==='shield'||e.kind==='heal'){
+   const prev=hits.find(row=>row.kind===e.kind&&row.id===e.id);
+   if(prev){prev.n+=e.n;continue}
   }
-  if(eventText(e))labels.push({...e});
+  const row={...e};
+  hits.push(row);
+  if(visible)labels.push(row);
  }
- return labels;
+ return {labels,hits};
 }
+export const eventLabels=events=>battleFeedback(events).labels;
 
 // Finite, cancellable accents. Screens keep their DOM while hidden, so cancel
 // both the element animations and any decorations on navigation.

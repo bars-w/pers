@@ -16,10 +16,10 @@ const path=require('node:path');
   page.on('response',r=>{if(r.status()>=400)errors.push(r.url())});
   await page.route('**/area.html',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><div id="board"></div>'}));
   await page.goto('http://127.0.0.1:'+server.address().port+'/area.html');
-  const results=await page.evaluate(async()=>{
+  const results=await page.evaluate(async single=>{
    const {Stage}=await import('./arena.mjs'),{ROSTER}=await import('./data.mjs');
    const {createBattle,action}=await import('./battle.mjs'),{defaults}=await import('./meta.mjs');
-   const {eventColor,eventText}=await import('./feedback.mjs');
+   const {eventColor,battleFeedback}=await import('./feedback.mjs');
    const host=document.getElementById('board'),s=new Stage(host,{forceSprites:true});
    s.pause=true;
    // The court and the character art are separate layers. Only the
@@ -59,22 +59,22 @@ const path=require('node:path');
       s.start=-4000;
       const skills=[...hero.skills.entries(),['burst',{type:'aoe',name:'Дикий разлом'}]];
       for(const [index,skill] of skills){
-       if(!['aoe','teamheal'].includes(skill.type))continue;
+       const group=skill.type==='aoe'||skill.type==='teamheal';
+       if(group===single)continue;
        for(const speed of [1,2]){
         b.units.forEach((unit,i)=>Object.assign(unit,initial[i]));
         b.gauge[0]=100;
-        const heal=skill.type==='teamheal',target=b.units[heal?1:7];
+        const heal=skill.type.includes('heal'),target=b.units[heal?1:7];
         const duration=s.act(actor.id,target.id,skill,index,speed),{targets}=s.cast;
         // Zero the clock so the projectile cutoff at .51 is reproducible.
         s.cast.start=s.cast.actor.start=0;
-        if(targets.length!==4)throw Error('Expected four recipients');
+        if(targets.length!==(group?4:1))throw Error('Unexpected recipient count');
         const row={width:w,hero:hero.name,element:hero.element,index,speed,heal,peak:0};
-        const feedback=[0,0,0,0];
+        const feedback=targets.map(()=>0);
         for(const pct of [34,38,41,44,46,47,49,51,53,56,59,62,66,71,77,83,90]){
          if(pct===47){
           const {events}=action(b,index,target.id,()=>.2);
-          for(const ev of events){
-           if(ev.kind!=='damage'&&!eventText(ev))continue;
+          for(const ev of battleFeedback(events).hits){
            s.burst(ev.id,eventColor(ev,hero.e.color),ev.kind,ev);
            const hit=s.hits.at(-1);hit.start=duration*.47;
            if(ev.kind==='damage')hit.r.start=hit.start;
@@ -98,12 +98,13 @@ const path=require('node:path');
     }
    }finally{s.dispose()}
    return rows;
-  });
+  },process.argv.includes('--single'));
   assert.deepEqual(errors,[]);
-  assert.equal(results.length,(33+20)*2*2);
+  const single=process.argv.includes('--single');
+  assert.equal(results.length,(single?47:33+20)*2*2);
   if(process.env.QA_SHOTS){
    await fs.mkdir(process.env.QA_SHOTS,{recursive:true});
-   await fs.writeFile(path.join(process.env.QA_SHOTS,'area.json'),JSON.stringify(results,null,2));
+   await fs.writeFile(path.join(process.env.QA_SHOTS,single?'single.json':'area.json'),JSON.stringify(results,null,2));
   }
   const peak=results.reduce((a,b)=>a.peak>=b.peak?a:b);
   const cue=results.reduce((a,b)=>a.cue<=b.cue?a:b);

@@ -33,7 +33,7 @@ const out=process.env.QA_SHOTS;
    const {Stage}=await import('./arena.mjs'),{ROSTER}=await import('./data.mjs');
    const {lightHeroes}=await import('./lighting.mjs');
    const {createBattle,action}=await import('./battle.mjs'),{defaults}=await import('./meta.mjs');
-   const {eventColor,eventText}=await import('./feedback.mjs');
+   const {eventColor,battleFeedback}=await import('./feedback.mjs');
    const {melee}=await import('./move-set.mjs'),{isHardware}=await import('./graphics.mjs');
    await lightHeroes(ROSTER.map(h=>h.id));
    function setup(w,h){
@@ -68,7 +68,7 @@ const out=process.env.QA_SHOTS;
    const image=async url=>{
     const i=new Image();i.src=url;await i.decode();return i;
    };
-   window.qa={ROSTER,setup,close,image,canvas,frame,createBattle,defaults,melee,isHardware,action,eventColor,eventText};
+   window.qa={ROSTER,setup,close,image,canvas,frame,createBattle,defaults,melee,isHardware,action,eventColor,battleFeedback};
   });
   const portraits=async index=>{
    const result=await p.evaluate(async({index,software})=>{
@@ -101,7 +101,7 @@ const out=process.env.QA_SHOTS;
   if(!moves||photos)for(let i=from;i<20;i+=4)await portraits(i);
   if(!photos||moves)for(let index=from;index<20;index++){
    const result=await p.evaluate(({index,software})=>{
-    const {ROSTER,setup,close,canvas,frame,createBattle,defaults,melee,isHardware,action,eventColor,eventText}=window.qa;
+    const {ROSTER,setup,close,canvas,frame,createBattle,defaults,melee,isHardware,action,eventColor,battleFeedback}=window.qa;
     const w=242,h=224,step=h+27,poses=[.29,.47,.61,1.32];
     const c=canvas(4*(w+4)+4,8*step+30);
     ['Подход','Контакт','Ответ цели','Возврат'].forEach((text,i)=>c.fillText(text,8+i*(w+4),20));
@@ -136,8 +136,7 @@ const out=process.env.QA_SHOTS;
       if(j===2){
        const {events}=action(b,k,target.id,()=>.2);
        if(b.units.some(u=>u.hp<=0))throw Error('Lethal hit in recoil fixture');
-       for(const ev of events){
-        if(ev.kind!=='damage'&&!eventText(ev))continue;
+       for(const ev of battleFeedback(events).hits){
         s.burst(ev.id,eventColor(ev,hero.e.color),ev.kind,ev);
         const hit=s.hits.at(-1);
         hit.start=start+duration*.47;

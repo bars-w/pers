@@ -72,6 +72,10 @@ const floor=pen(),fg=pen();
   hits:[],w:242,h:224,size:60,point:pos=>pos};
  effects(stage,650,.65,.625);
  assert.equal(crosses.length,0);
+ // A single heal on an already healthy ally must also wait for an event.
+ Object.assign(cast,{skill:b.skills[1],index:1,pose:moveFor(b,1),targets:[target]});
+ effects(stage,650,.65,.625);
+ assert.equal(crosses.length,0);
  stage.hits.push({r:target,type:'heal',color:'#80ffac',start:490,duration:655});
  effects(stage,650,.65,.625);
  assert(crosses.length>0&&crosses.every(x=>x>120));

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as B from '../dist/battle.mjs';
 import * as M from '../dist/meta.mjs';
 import {ROSTER} from '../dist/data.mjs';
-import {eventLabels,eventText,eventColor} from '../dist/feedback.mjs';
+import {battleFeedback,eventLabels,eventText,eventColor} from '../dist/feedback.mjs';
 
 const all=new Set(),fixed=()=>.45;
 function setup(hero){
@@ -27,6 +27,22 @@ function check(events){
   assert(eventText(e).length>0);assert(eventColor(e,'#ffd680'));
   all.add(e.kind);
  }
+}
+// Lumen and ward add to the same recipient. A blocked attack still
+// triggers recoil, but only its absorption amount is printed.
+{
+ const log=[
+  {id:'p0',kind:'heal',n:16},{id:'p1',kind:'heal',n:32},
+  {id:'p0',kind:'heal',n:8},{id:'p2',kind:'heal',n:0},
+  {id:'p0',kind:'shield',n:8},{id:'p0',kind:'shield',n:11},
+  {id:'e3',kind:'damage',n:0,absorbed:41}
+ ];
+ const original=structuredClone(log),{labels,hits}=battleFeedback(log);
+ assert.deepEqual(labels.map(e=>[e.id,e.kind,e.n]),[
+  ['p0','heal',24],['p1','heal',32],['p0','shield',19],['e3','absorb',41]
+ ]);
+ assert.deepEqual(hits.map(e=>e.kind),['heal','heal','shield','damage']);
+ assert.deepEqual(log,original);
 }
 let count=0;
 for(const hero of ROSTER){
