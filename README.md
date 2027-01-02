@@ -1,5 +1,7 @@
 # BEAST//BREAK — Arena of Beasts
 
+[Первый бой, разбор и тест баланса v34](design/build-v34/README.md) · [Форма для проверки на новичках](design/build-v34/pilot.html)
+
 [Экономика и выбор героя v33](design/build-v33/README.md)
 
 [Дуэли событий v32](design/build-v32/README.md)

@@ -105,7 +105,8 @@ const path=require('node:path');
   await old.close();
   await a.click('#leave');await a.click(cmd('exit'));await title(b,/Победа/);
   console.log('Private invitation, 320px controls, simultaneous orders, reconnect and history OK');
-  await Promise.all([a.goto(home),b.goto(home)]);
+  // Leaving the match already redirects a. A second goto races that navigation.
+  await Promise.all([a.waitForURL(home),b.goto(home)]);
   await Promise.all([a.click('#home .fight-now'),b.click('#home .fight-now')]);
   await Promise.all([playable(a),playable(b)]);
   assert.equal((await inspect(a)).match.mode,'public');

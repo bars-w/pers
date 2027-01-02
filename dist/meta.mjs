@@ -48,7 +48,7 @@ function eventState(now=Date.now()){return {id:eventInfo(now).id,points:0,battle
 export function defaults(now=Date.now()){
  let owned=Object.fromEntries([0,1,2,3,4,5,6,7].map(i=>[i,unitDefault()])),cardBook=Object.fromEntries([0,1,2,3,4,5,6,7].map(i=>[i,24]));
  return {version:3,sky:Star.newSky(weekKey(now),dateKey(now)),insight:40,marks:60,extra:X.createExtended(now),gold:4200,gems:220,essence:85,dust:150,keys:2,honor:0,eventCoins:0,tickets:5,xp:0,trophies:0,peakTrophies:0,wins:0,battles:0,stage:1,team:[0,1,2,3],owned,cardBook,wildcards:[20,8,0,0],runes:[],chests:[],reserve:{},reserveRun:null,accountClaims:[],roadClaims:[],collectionClaims:[],
- finishedBattle:false,openedChest:false,academy:0,
+ finishedBattle:false,openedChest:false,academy:0,skippedIntro:false,
  daily:{date:dateKey(now),claimed:false,passBase:0,counters:{},rewards:[],freeChest:false,adCount:0,exchange:{}},login:{last:null,day:0,cycle:0},
  weekly:{week:weekKey(now),counters:{},claimed:[],exchange:{}},season:seasonState(now),event:eventState(now),vip:{until:0,last:null},offers:{date:dateKey(now),claimed:[]},
  history:[],achievements:[],pity:{standard:0,premium:0,rune:0},mail:[{id:'welcome-v2',title:'Добро пожаловать на арену',text:'Стартовый набор Академии и сигил мастерства.',bundle:{gold:700,essence:12,chests:{scout:1},runes:[{stat:'atk',rarity:0}],wildcards:[8,4,0,0]},claimed:false,date:now}],transactions:[],purchases:{},receipts:[],settings:{sound:true,volume:65,quality:'auto'}};
@@ -83,6 +83,7 @@ export function normalizeState(raw,now=Date.now()){
  if(!raw||![1,2,3].includes(raw.version)||!raw.owned||!Array.isArray(raw.team)||raw.team.length!==4||new Set(raw.team.map(Number)).size!==4||!raw.team.every(id=>knownBeastId(id)&&raw.owned[id]))return base;
  let s={...base,...raw,version:3,owned:{},cardBook:{...(raw.cardBook||{})},wildcards:Array.isArray(raw.wildcards)?raw.wildcards.slice(0,4):[20,8,0,0],pity:{...base.pity,...raw.pity},vip:{...base.vip,...raw.vip},login:{...base.login,...raw.login},settings:{...base.settings,...raw.settings},purchases:{...raw.purchases}};
  s.settings.sound=s.settings.sound!==false;
+ s.skippedIntro=s.skippedIntro===true;
  s.academy=Number.isSafeInteger(s.academy)&&s.academy>=0?s.academy&2047:0;
  s.settings.volume=Number.isFinite(s.settings.volume)?clamp(Math.round(s.settings.volume),0,100):65;
  s.settings.musicVolume=Number.isFinite(s.settings.musicVolume)?clamp(Math.round(s.settings.musicVolume),0,100):32;

@@ -191,7 +191,7 @@ dialog details{border-top:1px solid #fff3}
 .lesson-progress,.sparring{display:flex;justify-content:space-between;align-items:center;gap:6px}
 .sparring img,.lesson img{width:min(11vw,42px);height:auto;aspect-ratio:1;border-radius:12px;border:1px solid #f9cb7b;background:#291a3b}
 .sparring button{font-size:13px;padding:4px}
-dialog .lesson{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:7px;text-align:left;padding-block:9px;min-height:62px}
+dialog button.lesson{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:7px;text-align:left;padding-block:9px;min-height:62px}
 .lesson.current,.grids button[aria-pressed=true]{border-color:#ffdc91;box-shadow:0 0 0 1px #e19c4f,inset 0 0 18px #ee892946}
 .lesson-number{border-radius:50%;aspect-ratio:1;display:grid;place-items:center;background:radial-gradient(#5d3753,#271837);color:#ffdc8d;border:1px solid #b98f69}
 .lesson b{display:block;line-height:1.1;margin-bottom:3px}
@@ -226,7 +226,7 @@ dialog .lesson{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-
  .comparison,.comparison span{font-size:12px}
  .lesson-number{font-size:13px}
  dialog{padding:10px}
- dialog .lesson{grid-template-columns:26px minmax(0,1fr) auto;padding:6px}
+ dialog button.lesson{grid-template-columns:26px minmax(0,1fr) auto;padding:6px}
  .line{font-size:13px}
  #form{font-size:12px;padding:2px 6px}
  .seam{gap:7px}
@@ -286,3 +286,21 @@ dialog .carry input{width:20px;min-height:20px;flex-shrink:0;accent-color:#edb56
 @keyframes duel-pop{from{scale:.85}35%{scale:1.08}to{scale:1;translate:0 -4px}}
 .echoes .duel-mark path{stroke-dasharray:none}
 .echoes:has(.duel-mark) .impact:before{display:none}
+
+dialog .turn-review{margin:12px 0;padding:12px;border:1px solid #edbd795e;border-radius:12px;background:#20142f94;overflow-wrap:anywhere;line-height:1.32}
+.turn-review strong{display:block}
+.turn-review p{margin:7px 0 10px}
+.turn-review button{margin:0;white-space:normal}
+#actions:not(.intro) .move[data-key=block]>span,
+#actions:not(.intro) .move[data-key=guard]>span{font-size:clamp(10px,18cqw,14px)}
+@container(max-width:55px){
+ #actions:not(.intro) button.move[data-key=block]>span{letter-spacing:-.04em;font-size:9px}
+}
+.intro-lesson .tile .info small{display:none}
+.intro-lesson .tile.empty{opacity:.35}
+.lineup{border-collapse:collapse;width:100%;margin:8px 0;font-size:clamp(12px,3.55vw,14px);font-variant-numeric:tabular-nums}
+.lineup :is(th,td){padding:4px 2px;text-align:right}
+.lineup th:first-child{text-align:left}
+.lineup tr:nth-child(even){background:#21113880}
+.lineup [colspan]{color:#a1ffdb}
+.lineup tbody+tbody [colspan]{color:#ffb6ad}

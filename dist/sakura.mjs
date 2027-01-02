@@ -5,8 +5,9 @@ const at=i=>`${i%4*100/3}% ${Math.floor(i/4)*100/3}%`;
 export const icon=(i,role='item')=>`<i aria-hidden="true" class="paint ${role}" style="background-position:${at(i)}"></i>`;
 export const skillMark=(b,i)=>icon(i==='guard'?14:i==='burst'?15:b.skills[i]?.type==='heal'?5:b.skills[i]?.type==='shield'?14:({ember:[0,1,2,3],tide:[4,7,6,7],wind:[4,5,6,11],lumen:[8,5,10,11],terra:[0,9,10,9],volt:[8,13,10,15],shade:[12,13,2,15]})[b.element][i],'move');
 const face=id=>`<img src="./art/faces/${id}.webp" alt="${getBeast(id).name}">`;
-export function home(s){
+export function home(s,intro=false){
  const rank=M.league(s),trophy=s.trophies,mail=s.mail.some(x=>!x.claimed);
+ const second=!!(s.academy&512);
  const side=(i,title,target,flag=false)=>`<button class="quick" ${target==='mail'?'data-meta="progressTab" data-id="mail"':'data-nav="'+target+'"'}>${icon(i)}<b>${title}</b>${flag?'<i class="ruby"></i>':''}</button>`;
  const chest=(c,i)=>{
   if(!c){
@@ -22,25 +23,27 @@ export function home(s){
  const questReady=!s.daily.claimed||M.DAILY_QUESTS.some(q=>!s.daily.rewards.includes(q.id)&&(s.daily.counters[q.id]||0)>=q.target);
  const passReady=[0,1,2].some(t=>t<=s.season.tier&&s.season[M.passKey(t)].length<Math.min(40,Math.floor(s.season.xp/120)))||
    Math.floor((s.season.xp-4800)/240)>s.season.bonusClaimed;
- return `<div class="city"><div class="art-layer"></div>
+ return `<div class="city${intro?' first-visit':''}"><div class="art-layer"></div>
  <button class="meet-hero" data-act="detail" data-id="0" aria-label="Рассмотреть Искру в 3D"></button>
  <div class="petals" aria-hidden="true">${Array.from({length:15},(_,i)=>`<i style="left:${i*7.7%112-14}%;animation-delay:-${i*7.7}s;animation-duration:${8+i%6*1.6}s;--s:${.5+i%5*.23}"></i>`).join('')}</div>
  <img class="game-title" src="./art/title.webp" alt="Beast Break">
  <button class="league-badge" data-meta="progressTab" data-id="road" aria-label="Трофейная дорога · ${rank.name} · ${fmt(trophy)}">
   <i class="crest"></i>${fmt(trophy)}</button>
  <div class="town-shortcuts">
-  ${side(4,'События','events')+side(6,'Задания','quests',questReady)+side(5,'Пропуск','pass',passReady)+side(7,'Почта','mail',mail)}
+  ${side(4,'События','events')+(intro?'<button class="quick" data-act="cityMore">'+icon(6)+'<b>Ещё</b></button>':side(6,'Задания','quests',questReady)+side(5,'Пропуск','pass',passReady))+side(7,'Почта','mail',mail)}
  </div>
  <div class="town-actions">
   <div class="duel-links">
    <button data-act="battle" data-mode="campaign">Кампания · ${s.stage}</button>
    <button data-act="battle" data-mode="arena" title="Классическая арена против ИИ">Арена ИИ</button>
    <a href="./duel.html?play=train">Тренировка</a>
-   <a href="./duel.html?play=invite">С другом</a>
+   ${intro?'':'<button data-act="cityFriends">С друзьями</button>'}
   </div>
-  <a class="fight-now" href="./duel.html" aria-label="В бой · Тактическая дуэль">
+  <a class="fight-now" href="./duel.html${intro?'?play=intro':''}" aria-label="В бой · ${intro?'Спасти союзника':'Тактическая дуэль'}">
    ${icon(11)}<span>В бой</span>${icon(11)}</a>
-  <div class="chest-row">${Array.from({length:Math.min(4,M.chestCapacity(s))},(_,i)=>chest(s.chests[i],i)).join('')}
+  <div class="chest-row">
+   ${intro&&s.chests.length<2?'<div class="first-mission"><small>ПЕРВЫЙ БОЙ</small><strong>'+(second?'Прикрой Искру':'Спаси Зика')+'</strong><span>'+(second?'Урок 2 из 2':'Два урока без таймера')+'</span></div>':''}
+   ${Array.from({length:Math.min(4,M.chestCapacity(s))},(_,i)=>chest(s.chests[i],i)).join('')}
    <button class="all-chests ${s.reserveRun?.readyAt<=Date.now()?'stock-ready':''}" data-nav="vault" aria-label="Все сундуки и резерв">›${s.reserveRun||Object.values(s.reserve).some(Boolean)?'<i></i>':''}</button>
   </div>
  </div></div>`;

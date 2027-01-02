@@ -23,6 +23,11 @@ for(let field=0;field<6;field++){
   const alt=T.resolve(h.before,plans).state;
   assert.equal(T.alive(alt,side).reduce((s,u)=>s+u.hp,0),r.hp+r.saved);
   assert(r.saved>0);
+  const actual=T.resolve(h.before,h.plans).state;
+  const rival=b=>T.alive(b,1-side).reduce((sum,u)=>sum+u.hp,0);
+  assert.equal(rival(alt)-rival(actual),r.rivalDelta);
+  assert.equal(h.before.units[r.hit.t].side,side);
+  for(const u of T.alive(actual,side))assert(alt.units[u.id].hp>0);
   alternatives++;
  }
  assert.deepEqual(history,snapshot);

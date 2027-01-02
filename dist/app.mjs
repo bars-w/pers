@@ -117,7 +117,10 @@ function openScreen(name,force=false){if(screen==='battle'&&!force){modal('По�
  M.syncCalendar(s);if(name==='sky')renderSky();if(name==='pass')passPage=Fest.passPage(s);if(name==='home')renderHome();if(name==='collection')renderCollection();if(name==='team')renderTeam();if(name==='pass')renderPass();if(name==='quests')renderQuests();if(name==='shop')renderShop();if(name==='progress')renderProgress();if(name==='events')renderEvents();if(name==='vault')renderVault();if(name==='forge')renderForge();renderV3(name);document.getElementById('app').classList.toggle('in-battle',name==='battle');wallet();hydrate();}
 function renderHome(){
  M.syncCalendar(s);
- $('#home').innerHTML=S.home(s);
+ let intro=journey(s).stage===0&&!s.skippedIntro;
+ // An existing online player may need to resume a match immediately.
+ try{if(localStorage.getItem('arenaToken'))intro=false}catch{}
+ $('#home').innerHTML=S.home(s,intro);
  $('.city').insertAdjacentHTML('beforeend',Fest.cityLink(s)+badge(s));
  const layer=$('.city .art-layer'),style=Star.hero(s,0).style;
  if(city&&city.quality===s.settings.quality&&city.style===style&&city.monitor===!!s.settings.monitor){
@@ -794,6 +797,17 @@ document.addEventListener('click',async e=>{
  if(a!=='sound'&&a!=='demo')sound();
  switch(a){
  case 'journey':showPath();break;
+ case 'cityFriends':
+ case 'cityMore':{
+  const more=a==='cityMore';
+  modal(more?'Ещё в городе':'С друзьями','<div class="stack">'+
+   (more?'<button class="btn line full" data-nav="quests">Задания</button>'+
+   '<button class="btn line full" data-nav="pass">Сезонный пропуск</button>':'')+
+   '<a class="btn line full" href="./duel.html?play=invite">Пригласить в дуэль</a>'+
+   '<a class="btn line full" href="./duel.html?play=profile&cup=1">Командный кубок</a>'+
+   '<a class="btn line full" href="./duel.html?play=profile">Профиль и друзья</a>'+
+   (more?'<a class="btn primary full" href="./duel.html">Сразу в дуэль</a>':'')+'</div>',true);break;
+ }
  case 'firstGift':
  case 'firstBox':{
   if(a==='firstGift'&&journey(s).gift&&M.freeChest(s))refresh();
@@ -953,6 +967,12 @@ if(screen==='sanctuary'){
  if(modalType==='valley'&&sanctuaryTab==='exp'&&ready!==$$('.exp-running [data-system="expClaim"]').length)valleyDialog('exp');
 }
 },1000);
+// Returning via the browser's back/forward cache must not restore a stale guide.
+window.addEventListener('pageshow',e=>{
+ if(e.persisted&&screen==='home'){
+  s=load();wallet();renderHome();
+ }
+});
 saveNow();openScreen('home',true);
 if(location.hash==='#first-steps'){
  history.replaceState(null,'',location.pathname+location.search);

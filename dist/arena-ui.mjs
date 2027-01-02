@@ -1,3 +1,4 @@
+import {finishDuel,journey} from './journey.mjs';
 import {contactsPanel,sharingPanel,cupPanel} from './social-ui.mjs';
 import * as Sync from './collection-sync.mjs';
 import {SAVE_KEY} from './meta.mjs';
@@ -29,19 +30,21 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const flag=(text,cls)=>text?'<span class="'+cls+'">'+text+'</span>':'';
 const fieldName=['','Лава','Цветок','Гроза','Стена','Маяк'];
 const short=['Удар','Навык','Резонанс','Ульта'];
-const narrowMove={'Контратака':'Ответ','Перехват':'Блок','Манёвр':'Шаг','Спасение':'Помощь',
- 'Лечение':'Лечить','По всем':'Всем','По зоне':'Зона','Защита':'Щит','Атака':'Удар'};
+const narrowMove={'Контратака':'Ответ','Манёвр':'Шаг','Спасение':'Помощь',
+ 'Лечение':'Лечить','По всем':'Всем','По зоне':'Зона','Атака':'Удар'};
 const moveCaption=text=>narrowMove[text]?'<span class="long-move">'+text+'</span><span class="short-move">'+narrowMove[text]+'</span>':'<span>'+text+'</span>';
 const icons={shift:'⇄',guard:'◈',riposte:'↶',take:'⚑',block:'⬡',burst:'✦'};
 const mode=params.get('play')||'find';
 let b=T.create([team,team]),side=0,style=0,online=false,match=null,profile,queue;
 let drill=-1,counter=false,config,custom,optionsTimer,earned=false,stars=save.academy|0;
-const sessionKey='beast.practice';
+const experiment=mode==='train'&&params.get('balance')===Practice.trial;
+const sessionKey=experiment?'beast.balance.'+Practice.trial:mode==='intro'?'beast.intro':'beast.practice';
+const firstLessons=()=>!online&&(drill===9||drill===10);
 let timedTraining=false;
 const timedRound=()=>online||drill<0&&timedTraining;
 let selected=null,kind=null,transform=false,orders=[],history=[],cpu,deadline=0,locked=true;
 let activity=0,animating=false,paused=0,offset=0,polling=false,busy=false,warning='',attempt=null;
-let currentId='',roundKey='',lastReplay=false,queuedRequest;
+let currentId='',roundKey='',lastReplay=false,queuedRequest,firstStep='';
 const now=()=>Date.now()+offset;
 const name=id=>T.hero(b.units[id]).name;
 const outcome=n=>n===side?'Победа!':n===2?'Ничья':n===3?'Матч отменён':'Поражение';
@@ -157,9 +160,9 @@ function board(state){
  const group=(s,positions)=>positions.map(i=>unitTile(state,s,i,targets)).join('');
  $('#place').textContent=state.event==='relay'?'Эстафета · '+state.captures[side]+' : '+state.captures[1-side]:
   state.event==='captain'?'Капитан':T.fields[state.field][0];
- $('#board').innerHTML=group(1-side,[2,3,0,1])+
-  '<div class="seam" title="Флажок показывает приоритет при равной скорости"><span>'+(first!==side?'⚑ ':'')+'✦ '+state.gauge[1-side]+'%</span> Раунд '+state.round+' / 10 <b>'+(first===side?'⚑ ':'')+'✦ '+state.gauge[side]+'%</b></div>'+
-  group(side,[0,1,2,3]);
+ const divider=firstLessons()?'<div class="seam">Урок '+(drill-8)+' / 2</div>':
+  '<div class="seam" title="Флажок показывает приоритет при равной скорости"><span>'+(first!==side?'⚑ ':'')+'✦ '+state.gauge[1-side]+'%</span> Раунд '+state.round+' / 10 <b>'+(first===side?'⚑ ':'')+'✦ '+state.gauge[side]+'%</b></div>';
+ $('#board').innerHTML=group(1-side,[2,3,0,1])+divider+group(side,[0,1,2,3]);
  view.sync(state,side,isActing()?selected:null);
 }
 function updateTime(){
@@ -196,17 +199,40 @@ function draw(){
   (replacement||$('#board .chosen')||$('#orders .gold:enabled'))?.focus({preventScroll:true});
  }
 }
+function recordResult(m){
+ firstStep='';
+ if(lastReplay||!m.end||m.end.reason!=='Итог'||m.state.event||m.cup)return;
+ try{
+  const latest=load();
+  if(finishDuel(latest,m,history))store(latest);
+  const {stage,steps}=journey(latest);
+  if(stage>0)firstStep='Старт '+steps.filter(Boolean).length+'/3 · '+(stage===1?'Сундук':'Усиление');
+ }catch{warning='Не удалось сохранить шаг. Проверьте хранилище и обновите страницу.'}
+}
+function outcomeHint(w,pivot){
+ const reason=match?.end?.reason;
+ if(reason&&reason!=='Итог')return reason;
+ if(b.event==='relay'&&b.captures[0]!==b.captures[1]&&T.alive(b,0).length&&T.alive(b,1).length)
+  return 'Маяки · '+b.captures[side]+' : '+b.captures[1-side];
+ if(b.event==='captain'&&Boolean(b.units[0].hp)!==Boolean(b.units[4].hp))
+  return 'Выбыл капитан · '+name(w===side?(1-side)*4:side*4);
+ if(b.round===10&&T.alive(b,0).length&&T.alive(b,1).length)
+  return 'По здоровью · вы '+Practice.health(b,side).percent+'% · соперник '+Practice.health(b,1-side).percent+'%';
+ return pivot?eventText(pivot):'Раундов сыграно · '+history.length;
+}
 function render(){
  board(b);updateTime();
  const title=$('#title'),actions=$('#actions'),footer=$('#orders'),hint=$('#hint');
  const u=b.units[selected],options=optionList(),field=T.arenaEvents[b.event]||T.fields[b.field];
- const intro=!online&&(drill===9||drill===10);
+ const intro=firstLessons();
  actions.classList.toggle('intro',intro&&!!u&&isActing());
+ document.body.classList.toggle('intro-lesson',intro);
  const menu=$('#mode');
  menu.disabled=online||locked;
  if(!online&&config?.series)$('#place').textContent=(config.series.rows.length+1)+'/10 · '+field[0];
  if(drill>=0&&!online)$('#place').textContent=drills[drill].name;
  $('#rival').textContent=online?(match?(match.mode==='bot'?'ИИ · '+T.styles[match.style]:match.mode==='friend'?'Дружеская дуэль':'Игрок')+' · Ур. '+match.levels[1-side]:'Сетевая арена'):locked?'Подключение…':drill>=0?field[0]+' · ИИ'+(counter?' · ответ':''):'Тренировка · ИИ · '+T.styles[style];
+ if(experiment&&!online&&drill<0)$('#rival').textContent=(config?.balance?'Тест ⅓':'Тест 1')+' · ИИ · '+T.styles[style];
  menu.setAttribute('aria-label',$('#place').textContent+' · '+$('#rival').textContent+(menu.disabled?'':drill>=0?' · Школа арены':' · Настроить тренировку'));
  $('#form').hidden=!isActing()||!u||!T.canForm(b,u);
  $('#form').className=transform?'on':'';
@@ -216,7 +242,7 @@ function render(){
  if(queue){
   if(queue.event)$('#place').textContent=T.arenaEvents[queue.event][0];
   title.textContent=queue.invite?'Пригласите друга':'Поиск игрока · Ур. '+profile.level;
-  hint.textContent=queue.event?'Без рейтинга и призов. Если за 5 секунд нет игрока, выйдет ИИ.':queue.invite?'Ссылка действует пять минут. После подключения бой начнётся автоматически.':'Подбираем равный отряд. Если нет игрока, через 5 секунд выйдет ИИ.';
+  hint.textContent=queue.event?'Без рейтинга и призов. Если за 5 секунд нет игрока, выйдет ИИ.':queue.invite?'Ссылка действует пять минут. После подключения бой начнётся автоматически.':'Ищем соперника. Через 5 секунд без пары выйдет ИИ.';
   actions.innerHTML=row(queue.invite?button('copy','Скопировать ссылку','gold'):'Ищем соперника…');
   footer.innerHTML=button('exit','Отмена');return;
  }
@@ -234,17 +260,23 @@ function render(){
   const pivot=log.find(x=>['interrupt','combo','block','riposte','capture'].includes(x.kind))||log.filter(e=>e.kind==='ko').at(-1);
   if(!online&&drill>=0){
    const next=academy[academy.indexOf(drill)+1];
-   title.textContent=earned?'★ Задача решена!':outcome(w)+' · ☆';
+   title.textContent=earned?'★ Задача решена!':'☆ Цель не выполнена';
    hint.textContent=warning||(earned?'Цель выполнена · '+drills[drill].name:drills[drill].goal);
    actions.innerHTML=row(button('journal',earned?'Разбор':'Подсказка и разбор')+button('replay','Повтор'));
    if(intro&&!earned&&!warning)hint.textContent='Защита прикрыла самого Брума. Попробуйте перехватить удар по союзнику.';
    if(intro&&earned&&!warning)hint.textContent=drill===9?'Брум принял удар. Зик выжил!':'Искра спасена! Вернитесь в город или продолжите уроки.';
+   if(mode==='intro'&&intro&&earned&&drill===10&&Guide.completed(stars,9)&&!warning){
+    hint.textContent='Искра спасена! Проверьте два приказа вместе или начните дуэль.';
+    footer.innerHTML=button('path',save.openedChest?'В город':'К сундуку')+button('drill0','Сорвать удар')+button('duel','В дуэль','gold');
+    return;
+   }
    footer.innerHTML=(drill===10&&earned?button('path','В город'):button('school','Задачи'))+button('restart','Заново')+
     (earned?button(next===undefined?'school':'drill'+next,next===undefined?'Итоги':'Далее ›','gold'):button('rewind','Изменить ход','gold'));
    return;
   }
-  hint.textContent=warning||[match?.end?.reason,pivot?eventText(pivot):'Раундов сыграно · '+history.length].filter(Boolean).join(' · ');
+  hint.textContent=warning||outcomeHint(w,pivot);
   actions.innerHTML=row((reward?'Рейтинг '+(reward.change>=0?'+':'')+reward.change+' · Медали +'+reward.medals+'<br>':'')+
+    (online&&firstStep?button('path',firstStep,'journey-next'):'')+
     (last?button('replay','Повтор')+(!online?button('journal','Разбор'):''):'')+(!online&&last?button('rewind','Переиграть раунд'):''));
   if(!online&&config?.series){
    const n=config.series.rows.length+1;
@@ -259,7 +291,7 @@ function render(){
   title.textContent=online&&match?.own?'Ход принят':'Синхронизация';
   actions.innerHTML=row(online&&match?.playing?'Ожидаем следующий ход…':'Выводим отряды на поле…');return;
  }
- title.textContent=u?name(u.id)+' · '+u.energy+' ϟ · '+(u.speed+(u.haste?2:0))+' ↑':'Ваш ход';
+ title.textContent=intro?(u?'Что сделает Брум?':'Приказ выбран'):u?name(u.id)+' · '+u.energy+' ϟ · '+(u.speed+(u.haste?2:0))+' ↑':'Ваш ход';
  if(!warning)hint.textContent=kind!==null?description(u,kind):orders.length===limit()?'Приказы готовы. Нажмите «Ход» или измените выбор.':
   selected===null?'Нажмите на своего героя, затем выберите действие.':
    (u?.cast?'Подготовка удара':(drill>=0?lessonHint(drill,b,u):b.event?field[1]:field[1].replace(/\.?$/,'.')+' Выберите действие.'));
@@ -286,6 +318,7 @@ function render(){
   }).join('');
  }else actions.innerHTML=row(orders.length?orders.map(summary).join('<br>'):'Выберите бойца на поле');
  footer.innerHTML=[0,1].map(i=>{
+  if(intro&&i===1)return button('duel','Пропустить');
   const o=orders[i];
   return o?button('undo'+i,name(o.a)+' ×<small>'+ (typeof o.k==='number'?short[o.k]:o.k==='riposte'?'Ответ':T.names[o.k])+'</small>'):
     button('slot'+i,i>=limit()?'—':'＋ Приказ '+(i+1),'',i>=limit());
@@ -343,23 +376,46 @@ function advice(){
 }
 function reviewCard(){
  if(!ended()||!history.length)return '';
- const r=review(history,side);
+ const lesson=!online&&drill>=0;
+ const r=review(history,side,{lesson});
  if(!r)return '';
  const swap=r.order?(r.replaced?'Вместо «'+summary(r.replaced)+'» — «':'Дополнительный приказ «')+summary(r.order)+'».':'';
- return '<section class="lesson"><strong>Самая большая потеря здоровья · раунд '+r.round+'</strong>'+
-  '<p>Здоровье отряда за раунд снизилось на '+r.lost+'. Осталось '+r.hp+'.</p>'+
+ const index=history.findIndex(h=>h.before.round===r.round);
+ const rescue=firstLessons();
+ const hit=r.hit;
+ const source=hit&&(hit.a===hit.t?(hit.msg||'Арена'):name(hit.a));
+ const trade=r.rivalDelta?' У соперника — на '+Math.abs(r.rivalDelta)+(r.rivalDelta>0?' больше.':' меньше.'):' Здоровье соперника осталось бы прежним.';
+ let insight='<strong>Самая большая потеря здоровья · раунд '+r.round+'</strong>'+
+  (hit?'<p>'+source+' → '+name(hit.t)+' · −'+hit.n+' здоровья</p>':'')+
+  '<p>Здоровье отряда за раунд снизилось на '+r.lost+'. Осталось '+r.hp+'.</p>';
+ if(rescue){
+  const ally=drill===9?2:3;
+  const target=drill===9?'Зика':'Искру';
+  insight=earned?'<strong>Брум спас '+target+'</strong><p>Брум принял '+r.lost+
+    ' урона. У '+(drill===9?'Зика':'Искры')+' осталось '+b.units[ally].hp+' здоровья.</p>':
+    '<strong>Союзник остался без прикрытия</strong><p>«Защита» ставит щит Бруму. Выберите «Перехват», затем '+target+'.</p>';
+ }
+ return '<section class="turn-review">'+insight+
   (r.timeout?'<p>Время вышло. Сработала автоматическая защита.</p>':r.order?
-   '<p>'+swap+' При тех же приказах соперника в конце раунда у отряда было бы на '+r.saved+' здоровья больше.</p>':'')+
-  button('pivot-'+history.findIndex(h=>h.before.round===r.round),'Посмотреть этот обмен')+'</section>';
+   '<p>'+swap+' При тех же приказах соперника в конце раунда у отряда было бы на '+r.saved+' здоровья больше.'+trade+'</p>':'')+
+  button('pivot-'+index,'Посмотреть этот обмен')+'</section>';
 }
 function journal(){
- const lesson=!online&&drill>=0?Guide.lessonCard(drill,earned,stars):'';
- const stats=history.length?Guide.resultStats(b,side,history):'';
- const turns=history.map((h,i)=>'<details><summary>Раунд '+h.before.round+'</summary>'+
+ const lesson=!online&&drill>=0&&!firstLessons()?Guide.lessonCard(drill,earned,stars):'';
+ const intro=firstLessons();
+ const stats=history.length&&!intro?Guide.resultStats(b,side,history):'';
+ const player=online&&match?.end&&match.end.winner!==3&&!lastReplay&&['public','friend'].includes(match.mode);
+ const contacts=player?'<div class="after-match"><p id="contact-status" role="status"></p>'+
+  button('social:add:match:'+match.id,'Предложить дружбу')+
+  '<details><summary>Повтор и безопасность</summary>'+
+  button('social:permissions:match:'+match.id,'Доступ к повтору')+
+  button('social:reportMenu:match:'+match.id,'Пожаловаться')+
+  button('social:block:match:'+match.id,'Заблокировать соперника')+'</details></div>':'';
+ const turns=history.map((h,i)=>'<details><summary>'+(intro?'Приказы в уроке':'Раунд '+h.before.round)+'</summary>'+
   [side,1-side].map(s=>'<p><b>'+(s===side?'Вы':'Соперник')+'</b> · '+(h.timeout[s]?'Пропуск':h.plans[s].map(summary).join(', ')||'Нет действий')+'</p>').join('')+
   '<p>'+eventsOf(h).map(eventText).join('<br>')+'</p>'+
-  (!animating&&(!online||ended())?button('watch-'+i,'Посмотреть этот раунд'):'')+'</details>').join('');
- show('Хроника дуэли',(canAdvise()?button('advice','Совет тактика · раунд '+b.round,'gold'):'')+lesson+stats+reviewCard()+
+  (!intro&&!animating&&(!online||ended())?button('watch-'+i,'Посмотреть этот раунд'):'')+'</details>').join('');
+ show(intro?'Урок '+(drill-8)+' из 2':'Хроника дуэли',(canAdvise()?button('advice','Совет тактика · раунд '+b.round,'gold'):'')+lesson+reviewCard()+contacts+stats+
   (turns||'<p>События появятся после первого хода.</p>'));
 }
 // Display already resolved frames. Changing speed, pausing training and
@@ -513,7 +569,7 @@ function configure(reset=false){
   custom=drill<0?Practice.sparring(config.team,config):Practice.sparring(team);
   optionsTimer=timedTraining;
  }
- show('Свободная тренировка',Guide.setup(custom,optionsTimer)+
+ show('Свободная тренировка',Guide.setup(custom,optionsTimer,experiment)+
   '<h3>Серия из 10 боёв</h3><p>Оба отряда остаются прежними. Меняется только выбранное условие. Результаты хранятся в этой вкладке до смены тренировки.</p>'+
   button('series-field','Менять арену')+button('series-style','Менять стиль ИИ')+button('school','Школа арены'));
  if(!reset){
@@ -596,7 +652,7 @@ async function socialAction(cmd,el){
   if(data.reported)return show('Жалоба сохранена',button('social:list','К списку'));
   if('allowed' in data)return show('Доступ к повтору',sharingPanel(data,value,button));
   show('Друзья и повторы',contactsPanel(data.contacts,profile.history,button));
-  if(action!=='list')$('#contact-status').textContent='Список обновлён';
+  if(action!=='list')$('#contact-status').textContent=action==='add'?'Дружба требует согласия обоих игроков. Проверьте статус в списке.':'Список обновлён';
  }catch(e){
   const area=$('#contact-status')||$('#account-error');
   if(area)area.textContent=/^[А-Я]/.test(e.message)?e.message:'Нет связи с сервером';
@@ -729,8 +785,13 @@ async function send(cmd,extra={}){
    show('Поиск завершён',button('again','Искать снова')+button('home','В город'));polling=false;return;
   }
   const m=res.match;
+  profileActive=!m.end;
+  if(!m.end)lastReplay=false;
   const key=[m.id,m.rounds,!!m.end,m.playing,!!m.own,m.wants,m.deadline].join('/');
-  if(currentId!==m.id)window.history.replaceState(null,'','?resume='+encodeURIComponent(m.id));
+  if(currentId!==m.id){
+   // Reloading an archived match must keep it read-only.
+   window.history.replaceState(null,'','?resume='+encodeURIComponent(m.id)+(lastReplay?'&replay=1':''));
+  }
   currentId=m.id;polling=!m.end||m.wants;
   if(roundKey===key&&!warning)return;
   if(warning.startsWith('Связь'))warning='';
@@ -741,6 +802,7 @@ async function send(cmd,extra={}){
   else if(m.last&&history.length<m.rounds)history.push(m.last);
   locked=!m.playing||!!m.own||!!m.end;
   if(!previous||previous.id!==m.id||previous.rounds!==m.rounds||locked)reset();
+  if(previous?.id!==m.id||(m.end&&!previous?.end))recordResult(m);
   if(previous?.id===m.id&&previous.rounds<m.rounds&&m.last&&!document.hidden)animate([m.last]);
   else draw();
  }catch(e){
@@ -761,12 +823,17 @@ async function send(cmd,extra={}){
 }
 async function boot(){
  draw();
- if(mode==='train'||mode==='academy'){
+ if(mode==='train'||mode==='academy'||mode==='intro'){
   if(performance.getEntriesByType('navigation')[0]?.type==='reload'){
    let saved;
    try{saved=Practice.restore(sessionStorage.getItem(sessionKey))}catch{}
-   if(saved)return training(saved.config,saved);
+   if(saved&&(experiment||!saved.config.balance))return training(saved.config,saved);
   }
+  if(experiment){
+   training(Practice.sparring(team,{balance:Practice.trial,forms:false}));
+   return configure(true);
+  }
+  if(mode==='intro')return training(Practice.lesson(Guide.completed(stars,9)?10:9));
   if(mode==='academy')return training(Practice.lesson(academy.find(i=>!Guide.completed(stars,i))??academy[0]));
   return training();
  }
@@ -777,7 +844,7 @@ async function boot(){
   if(mode==='event'||mode==='invite'||mode==='profile'||location.hash||params.has('resume')){
    show('Нужен сервер дуэлей','<p>События и встречи с друзьями доступны на сервере BEAST//BREAK.</p><a href="./duel.html?play=train">Тренировка с ИИ</a>'+button('home','В город'));return;
   }
-  training();warning='Без сети · тренировка с ИИ. Выберите героя и действие.';draw();return;
+  training();warning='Тренировка с ИИ · без сервера. Рейтинг и награды недоступны.';draw();return;
  }
  online=true;
  try{
@@ -787,7 +854,10 @@ async function boot(){
    if(params.has('cup')&&profile&&!profileActive)return cupAction('status');
    return;
   }
-  if(params.has('resume'))return send('status',{match:params.get('resume')});
+  if(params.has('resume')){
+   lastReplay=params.get('replay')==='1';
+   return send('status',{match:params.get('resume')});
+  }
   if(mode==='event'){
    const event=params.get('event');
    if(!Object.hasOwn(T.arenaEvents,event))throw Error('Событие недоступно');
@@ -808,7 +878,14 @@ document.addEventListener('click',async e=>{
  if(cmd==='close'){if(mode==='profile'&&!match)location.replace('./');popup.close();return}
  if(cmd==='backCup')return location.replace('./duel.html?play=profile&cup=1');
  if(cmd==='backProfile')return location.replace('./duel.html?play=profile');
- if(cmd==='path'&&!online)return location.replace('./#first-steps');
+ if(cmd==='duel'&&firstLessons()){
+  try{
+   const latest=load();
+   if(journey(latest).stage===0){latest.skippedIntro=true;store(latest)}
+  }catch{} // A failed preference write must not trap the player in a lesson.
+  return location.replace('./duel.html');
+ }
+ if(cmd==='path'&&(!online||firstStep))return location.replace('./#first-steps');
  if(cmd==='home')return location.replace('./');
  if(cmd==='again')return location.replace(b.event?'./duel.html?play=event&event='+b.event:!online&&mode==='train'?'./duel.html?play=train':'./duel.html');
  if(cmd==='graphics'){
@@ -838,6 +915,10 @@ document.addEventListener('click',async e=>{
     timedTraining=optionsTimer;return training(Series.begin(custom,cmd.slice(7)));
    }
    if(cmd==='start'){timedTraining=optionsTimer;return training(custom)}
+   if(experiment&&(cmd==='standard'||cmd==='third')){
+    if(cmd==='third')custom.balance=Practice.trial;else delete custom.balance;
+    return configure();
+   }
    if(cmd==='lead'){custom.lead=1-custom.lead;return configure()}
    if(cmd==='shuffle'){custom=Practice.sparring(team,{...custom,enemy:null,seed:null});return configure()}
    if(cmd.startsWith('field-')){custom.field=+cmd.at(-1);return configure()}

@@ -1,6 +1,19 @@
 import {canUpgrade,CHESTS,levelCost,cardNeed,chestCapacity} from './meta.mjs';
 import {getBeast} from './data.mjs';
 
+// A duel advances only the local guide. Campaign rewards, counters, rating
+// and collection rights are deliberately outside this operation.
+export function finishDuel(s,match,rounds,{replay=false}={}){
+ if(replay||s.finishedBattle||!['public','bot','friend'].includes(match?.mode)||
+    match.cup||match.state?.event||match.end?.reason!=='Итог'||
+    ![0,1,2].includes(match.end.winner)||match.state?.winner!==match.end.winner||
+    ![0,1].includes(match.side)||!rounds.length||match.rounds!==rounds.length)return false;
+ const side=match.side;
+ if(!rounds.some(h=>!h.timeout?.[side]&&h.plans[side].length))return false;
+ s.finishedBattle=true;
+ return true;
+}
+
 export function journey(s,now=Date.now()){
  const levelled=Object.values(s.owned).some(o=>o.level>1);
  const trained=(s.academy&1536)===1536; // Both interception lessons, IDs 9 and 10.
@@ -26,7 +39,7 @@ export function guide(s){
  let action='',detail='';
  if(stage===0){
   action='<button class="btn line full" data-act="battle" data-mode="campaign">Кампания · Глава '+s.stage+'</button>';
-  detail='Спаси союзника в двух коротких уроках или сразу сыграй бой в кампании.';
+  detail='Спаси двух союзников в школе, сыграй бой в кампании или заверши обычную дуэль. В дуэли отдай хотя бы один приказ.';
  }else if(stage===1){
   if(gift){
    action='<button class="btn primary full" data-act="firstGift">Забрать бесплатный сундук</button>';
@@ -52,7 +65,7 @@ export function guide(s){
   '</div><p>'+detail+'</p>'+(stage===0?'':action)+
   '<a href="./duel.html?play=academy" class="btn full '+(stage<=0?'primary':'line')+'">'+
    (stage===0?'Научиться перехвату':'Школа арены · 11 задач')+'</a>'+
-   (stage===0?action:'')+'</div>';
+   (stage===0?action+'<a class="btn line full" href="./duel.html">Сразу в дуэль</a>':'')+'</div>';
 }
 export function compact(n){
  if(!Number.isFinite(n)||Math.abs(n)<10000)return Number(n).toLocaleString('ru-RU');

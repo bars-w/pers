@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'">
+<title>BEAST//BREAK · Первый бой</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:920px;padding:24px;color:#faf4ea;background:#171327;font:16px/1.5 system-ui;color-scheme:dark}
+h1,h2,p{margin:0 0 12px}h1{font-size:clamp(28px,6vw,42px);letter-spacing:-.04em}h2{font-size:20px}
+small,p{color:#d0c6df}header small{font-weight:bold;letter-spacing:.1em;color:#ffcb80}
+main{display:grid;grid-template-columns:1.15fr 1fr;gap:22px;align-items:start}
+form,aside{background:#261e39;padding:20px;border:1px solid #554567;border-radius:16px}
+input,select,button{font:inherit;width:100%;margin-top:5px;border:1px solid #685580;padding:10px;border-radius:9px;background:#1a1529;min-width:0}
+label{display:block;margin:0 0 14px}input[type=checkbox]{width:21px;height:21px;vertical-align:bottom;accent-color:#ffc667}
+button{color:#fff3dc;cursor:pointer;background:#443361}button:hover{border-color:#ffcd88}
+button:disabled{opacity:.5;cursor:default}button[type=submit]{background:#ffd085;color:#271b26;font-weight:800}
+dl{margin:0 0 16px}dl div{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid #534568;padding:8px 0;gap:10px}
+dd{font-weight:750;color:#93edd6;margin:0;white-space:nowrap}progress{width:100%;accent-color:#89eaca}
+#message{color:#ffdc94;min-height:1.6em;margin-top:8px}
+@media(max-width:700px){body{padding:14px}main{grid-template-columns:100%}form,aside{padding:14px}}
+</style>
+</head>
+<body>
+<header><small>BEAST//BREAK　·　V34　 /　 ТЕСТ НА 20 НОВИЧКАХ</small>
+<h1>Первый бой без подсказок</h1>
+<p>Один новый профиль на человека. Запускайте секундомер при открытии игры. Остановите его, когда игрок выберет первый приём. Не направляйте его по меню.</p></header>
+<main>
+<form id="entry">
+<h2>Наблюдение</h2>
+<label><input required type="checkbox" id="consent"> Участник согласился на запись показателей</label>
+<label>Номер участника <select id="person"></select></label>
+<label>До первого приёма, секунды <input id="seconds" type="number" step=".1" min="0" max="86400" placeholder="Пусто, если не выбрал"></label>
+<label>Вводные уроки <select id="school" required>
+<option value="">Выберите итог</option><option value="both">Завершил оба</option><option value="one">Завершил один</option><option value="skip">Пропустил</option><option value="left">Не завершил</option></select></label>
+<label>Первая полная дуэль <select id="opponent" required>
+<option value="">Выберите итог</option><option value="human">Завершил с игроком</option><option value="bot">Завершил с ИИ на сервере</option><option value="none">Не завершил</option></select></label>
+<label><input type="checkbox" id="again" disabled> Сам начал вторую дуэль за 5 минут после первой</label>
+<label><input type="checkbox" id="chest"> Открыл сундук</label>
+<label><input type="checkbox" id="upgrade"> Улучшил героя</label>
+<p>После наблюдения спросите, что произошло при первом выстреле. Засчитайте ответ, если игрок назвал защитника, цель и результат перехвата.</p>
+<label><input type="checkbox" id="explained"> Верно объяснил первый обмен</label>
+<button type="submit">Записать наблюдение</button>
+<div role="status" id="message"></div>
+</form>
+<aside>
+<h2 id="count"></h2>
+<progress id="progress" max="20" value="0"></progress>
+<dl id="results"></dl>
+<p>Цели на 20 участников — медиана до 15 с, оба урока у 18 человек, верное объяснение у 17. Медиана учитывает только сделавших выбор. Вышедшие остаются в общем числе участников.</p>
+<button id="download" disabled>Скачать результаты в JSON</button>
+<label>Продолжить из файла <input type="file" id="upload" accept=".json,application/json"></label>
+<small>Данные хранятся в памяти вкладки. Скачайте файл перед закрытием. Загрузить его можно в пустую форму. Для исправления выберите записанный номер и сохраните заново.</small>
+</aside>
+</main>
+<script>
+const el=id=>document.getElementById(id),records=new Map(),form=el('entry');
+const flags=['again','chest','upgrade','explained'];
+for(let i=1;i<=20;i++)el('person').add(new Option(String(i),String(i)));
+function valid(r){
+ return r&&r.consent===true&&Number.isInteger(r.person)&&r.person>=1&&r.person<=20&&
+  ['both','one','skip','left'].includes(r.school)&&['human','bot','none'].includes(r.opponent)&&
+  flags.every(k=>typeof r[k]==='boolean')&&(!r.again||r.opponent!=='none')&&
+  (r.seconds===null?['left','skip'].includes(r.school)&&r.opponent==='none':
+    Number.isFinite(r.seconds)&&r.seconds>=0&&r.seconds<=86400);
+}
+function display(){
+ const rows=[...records.values()],n=rows.length;
+ el('progress').value=n;el('count').textContent='Записано '+n+' из 20';
+ for(const option of el('person').options)option.text=option.value+(records.has(+option.value)?' · записан':'');
+ const t=rows.map(r=>r.seconds).filter(v=>v!==null).sort((a,b)=>a-b);
+ const mid=t.length/2,median=t.length?(t[Math.floor(mid)]+t[Math.ceil(mid)-1])/2:null;
+ const freq=f=>rows.filter(f).length;
+ const human=freq(r=>r.opponent==='human'),bot=freq(r=>r.opponent==='bot');
+ const labels=[['Медиана',median===null?'—':median.toLocaleString('ru')+' с'],['Без первого приёма',n-t.length],
+  ['Прошли оба урока',freq(r=>r.school==='both')],['Объяснили первый обмен',freq(r=>r.explained)],
+  ['Открыли сундук',freq(r=>r.chest)],['Улучшили героя',freq(r=>r.upgrade)],
+  ['Первая дуэль с игроком',human],['Первая дуэль с ИИ',bot],
+  ['Сыграли ещё за 5 мин',human+bot?freq(r=>r.again)+' из '+(human+bot):'—']];
+ el('results').replaceChildren(...labels.map(([label,value])=>{
+  const line=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
+  dt.textContent=label;dd.textContent=value;line.append(dt,dd);return line;
+ }));
+ el('download').disabled=!n;el('upload').disabled=!!n;
+}
+function toggle(){
+ const disabled=!['human','bot'].includes(el('opponent').value);
+ el('again').disabled=disabled;if(disabled)el('again').checked=false;
+}
+function select(person){
+ form.reset();el('person').value=person;
+ const r=records.get(+person);
+ if(r){
+  for(const key of ['school','seconds','opponent'])el(key).value=r[key]??'';
+  for(const key of flags)el(key).checked=r[key];
+ }
+ toggle();
+}
+const next=()=>select(Array.from({length:20},(_,i)=>i+1).find(i=>!records.has(i))||20);
+el('person').onchange=e=>{select(e.target.value);el('message').textContent=''};
+el('opponent').onchange=toggle;
+form.onsubmit=e=>{
+ e.preventDefault();
+ const r={person:+el('person').value,consent:el('consent').checked,seconds:el('seconds').value===''?null:+el('seconds').value,
+  school:el('school').value,opponent:el('opponent').value};
+ for(const key of flags)r[key]=el(key).checked;
+ if(!valid(r)){el('message').textContent='Укажите время первого приёма.';return}
+ records.set(r.person,r);display();next();
+ el('message').textContent='Записан участник № '+r.person+'. В выборке '+records.size+' из 20.';
+};
+el('download').onclick=()=>{
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([JSON.stringify({version:34,rows:[...records.values()]},null,2)],{type:'application/json'}));
+ link.download='beast-v34-'+records.size+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+el('upload').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+  if(file.size>32768)throw Error();
+  const data=JSON.parse(await file.text());
+  if(records.size||data.version!==34||!Array.isArray(data.rows)||!data.rows.length||data.rows.length>20||
+   !data.rows.every(valid)||new Set(data.rows.map(r=>r.person)).size!==data.rows.length)throw Error();
+  for(const {person,consent,seconds,school,opponent,again,chest,upgrade,explained} of data.rows)
+   records.set(person,{person,consent,seconds,school,opponent,again,chest,upgrade,explained});
+  display();next();el('message').textContent='Загружено записей — '+records.size;
+ }catch{el('message').textContent='Проверьте файл, согласие и номера участников.'}
+ e.target.value='';
+};
+display();
+</script>
+</body></html>

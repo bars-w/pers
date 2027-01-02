@@ -561,3 +561,17 @@
 #modalRoot :is(button,a,input,select):focus-visible,#app :is(button,a,input,select):focus-visible{outline:3px solid #fff4aa;outline-offset:1px}
 #battle.on-hold *,#battle.on-hold *::before,#battle.on-hold *::after{animation-play-state:paused!important}
 .graphics-test{display:block;text-decoration:none;text-align:center;margin-top:8px}
+
+/* Keep the first mission beside the real chest, without advertising empty slots. */
+.first-visit .chest-row:has(.first-mission) .coffer.empty{display:none}
+.first-mission{display:grid;align-content:center;gap:3px;flex:2.5;text-align:left;color:#fff4d8;line-height:1.13;padding:4px 8px}
+.first-mission small{font-size:10px;font-weight:900;color:#dab8ee;letter-spacing:.1em}
+.first-mission strong{font-size:clamp(17px,2.4dvh,23px);color:#ffdc81}
+.first-mission span{font-size:clamp(11px,1.6dvh,15px)}
+@media(orientation:landscape) and (max-height:570px){
+ .first-mission{padding:1px 3px;gap:2px}
+ .first-mission strong{font-size:14px}
+ .first-mission small{display:none}
+ .first-visit .coffer b{font-size:11px}
+ .first-visit .duel-links a[href*="play=train"]{grid-column:span 2}
+}

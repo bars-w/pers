@@ -68,6 +68,11 @@ const rows=[
 ['Инферно','boar','ember','tank',3,'Вулканический клык','Лавовый покров','Последнее извержение']
 ];
 const speciesColors={fox:'#ec934e',bear:'#8d624d',rabbit:'#e3c9b9',cat:'#677caa',bird:'#b9c9b3',deer:'#aa7355',wolf:'#899bb9',turtle:'#67b485',dog:'#c2a277',frog:'#69b98f',raccoon:'#737a8a',mouse:'#c4b8cb',squirrel:'#ca8755',bat:'#917fae',dragon:'#a3a8b8',axolotl:'#f6a8b8',hedgehog:'#907c73',owl:'#ba9a77',lynx:'#b89b70',panther:'#56466e',lion:'#d2a35e',penguin:'#546b94',bee:'#dec16b',redpanda:'#d68560',boar:'#aa7a69',goat:'#b8b2ac',rhino:'#8c99ac',hamster:'#dbad78',griffin:'#d5b078',octopus:'#d985ac',raven:'#565975',tiger:'#e3a65b',unicorn:'#e6d8fa',seal:'#9eb7d0',gorilla:'#676c80',fennec:'#e5ca9e',phoenix:'#ef8758',moth:'#bd9acb'};
+export function baseStats(id,role,rarity){
+ const hp=Math.round((role==='tank'?140:role==='support'?106:112)*(1+rarity*.13)+(id%5)*3);
+ const atk=Math.round((role==='assault'?28:role==='control'?24:role==='tank'?21:20)*(1+rarity*.10)+id%4);
+ return {hp,atk};
+}
 const catalog=rows.map((r,id)=>{
  const [name,species,element,role,rarity,basic,active,ultimate]=r,e=ELEMENTS.find(e=>e.id===element);
  const type={assault:'damage',tank:'shield',support:'heal',control:'stun'}[role];
@@ -81,8 +86,7 @@ const catalog=rows.map((r,id)=>{
  {label:'Исцеление',effect:'lumen',desc:'Лечит самого раненого союзника.'},
  {label:'Кража энергии',effect:'steal',desc:'Отнимает до 12 энергии у врага.'}
  ][ELEMENTS.findIndex(x=>x.id===element)];
- const hp=Math.round((role==='tank'?140:role==='support'?106:112)*(1+rarity*.13)+(id%5)*3);
- const atk=Math.round((role==='assault'?28:role==='control'?24:role==='tank'?21:20)*(1+rarity*.10)+id%4);
+ const {hp,atk}=baseStats(id,role,rarity);
  const speed=(role==='control'?15:role==='assault'?14:role==='support'?12:10)+id%5;
  return {id,name,species,element,role,rarity,e,hp,atk,speed,sig,base:speciesColors[species],variant,skills:[
  {name:basic,cost:0,unlock:1,type:'damage',power:1,desc:'Одиночный удар. Восстанавливает 18 энергии.'},
